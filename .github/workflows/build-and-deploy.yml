@@ -1,0 +1,97 @@
+name: Build & Deploy Godot 4.8 (Web + Windows .exe)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-and-release"
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.8-stable"
+
+jobs:
+  build:
+    name: Export Web (WASM) & Windows x64 (.exe)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot 4.8 binary & export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-v1
+
+      - name: Install Godot 4.8 Headless & Export Templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/godot-bin ~/.local/share/godot/export_templates/4.8.stable /tmp/godot-dl
+          cd /tmp/godot-dl
+          curl -fSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip -d ~/.cache/godot-bin
+          chmod +x ~/.cache/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64
+
+          curl -fSL -o templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q templates.tpz
+          mv templates/* ~/.local/share/godot/export_templates/4.8.stable/
+          rm -rf /tmp/godot-dl
+
+      - name: Import Godot 4.8 Project Assets
+        run: |
+          chmod +x ~/.cache/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64
+          ~/.cache/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --import --path godot
+
+      - name: Export HTML5 Web Build (Single-Threaded WebGL2)
+        run: |
+          mkdir -p build/web
+          ~/.cache/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path godot --export-release "Web" ../build/web/index.html
+          touch build/web/.nojekyll
+          ls -lh build/web
+
+      - name: Export Standalone Windows 64-bit .exe
+        run: |
+          mkdir -p build/win64
+          ~/.cache/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path godot --export-release "Windows Desktop" ../build/win64/OperationWayBack.exe
+          cd build/win64
+          zip -r ../OperationWayBack_Win64.zip OperationWayBack.exe
+          ls -lh ../OperationWayBack_Win64.zip
+
+      - name: Upload GitHub Pages Web Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+      - name: Publish Latest Standalone Windows .exe to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest-build >/dev/null 2>&1; then
+            gh release upload latest-build build/OperationWayBack_Win64.zip --clobber
+            gh release edit latest-build --latest --title "OPERATION: WAY-BACK! — Latest Build (${GITHUB_SHA::7})" --notes "Automated Godot 4.8 Windows 64-bit single-file .exe build from commit ${GITHUB_SHA::7}. Also playable directly in your browser via GitHub Pages!"
+          else
+            gh release create latest-build build/OperationWayBack_Win64.zip --latest --title "OPERATION: WAY-BACK! — Latest Build (${GITHUB_SHA::7})" --notes "Automated Godot 4.8 Windows 64-bit single-file .exe build. Download OperationWayBack_Win64.zip, unzip, and double-click OperationWayBack.exe!"
+          fi
+
+  deploy-pages:
+    name: Deploy Playable Web Build to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

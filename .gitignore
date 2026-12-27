@@ -1,0 +1,22 @@
+# Godot 4+ cache & local build outputs
+/godot/.godot/
+godot/*.import.tmp
+/build/
+/export/
+*.log
+*.tmp
+
+# Local 8 GB SDXL generation tools & legacy early browser prototype at root (kept locally, excluded from repo)
+/tools/
+/assets/
+/concept-art/
+/css/
+/js/
+/tests/
+/index.html
+/serve.ps1
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
