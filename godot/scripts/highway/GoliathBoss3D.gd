@@ -8,7 +8,11 @@ extends Node3D
 # - Casts a massive real-time 3D shadow across all 4 highway lanes!
 # - Syncs bidirectionally with `boss: Dictionary` every frame so external test harnesses & HUD work seamlessly.
 
+const GroundFxShader: Shader = preload("res://shaders/vehicle_ground_fx.gdshader")
+
 var cab_pivot: Node3D = null
+var ground_shadow_mesh: MeshInstance3D = null
+var headlight_pool_mesh: MeshInstance3D = null
 var top_mesh: MeshInstance3D = null
 var cab_mesh: MeshInstance3D = null
 var lower_cab_mesh: MeshInstance3D = null
@@ -19,7 +23,7 @@ var right_arm_lower: MeshInstance3D = null
 var crane_mesh: MeshInstance3D = null
 var grapple_beam: MeshInstance3D = null
 var core_light: OmniLight3D = null
-var phase3_smoke: GPUParticles3D = null
+var phase3_smoke: CPUParticles3D = null
 
 var cab_mat: ShaderMaterial = null
 var left_arm_mat: ShaderMaterial = null
@@ -48,21 +52,49 @@ func setup_boss(cutout_shader: Shader, beam_shader: Shader) -> void:
 	cab_pivot.name = "GoliathCabPivot"
 	add_child(cab_pivot)
 
+	# Massive grounded under-mech asphalt contact shadow + fiery cowcatcher headlight pools!
+	if GroundFxShader != null:
+		ground_shadow_mesh = MeshInstance3D.new()
+		var sq := PlaneMesh.new()
+		sq.size = Vector2(boss_width_m * 1.18, 6.2)
+		ground_shadow_mesh.mesh = sq
+		ground_shadow_mesh.position = Vector3(0.0, 0.04, 0.65)
+		ground_shadow_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var smat := ShaderMaterial.new()
+		smat.shader = GroundFxShader
+		smat.set_shader_parameter(&"effect_mode", 0)
+		smat.set_shader_parameter(&"tint_color", Color(0.03, 0.025, 0.025, 0.92))
+		ground_shadow_mesh.material_override = smat
+		add_child(ground_shadow_mesh)
+
+		headlight_pool_mesh = MeshInstance3D.new()
+		var hq := PlaneMesh.new()
+		hq.size = Vector2(boss_width_m * 0.86, 4.0)
+		headlight_pool_mesh.mesh = hq
+		headlight_pool_mesh.position = Vector3(0.0, 0.05, -2.1)
+		headlight_pool_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var hmat := ShaderMaterial.new()
+		hmat.shader = GroundFxShader
+		hmat.set_shader_parameter(&"effect_mode", 1)
+		hmat.set_shader_parameter(&"tint_color", Color(1.0, 0.45, 0.20, 0.50))
+		headlight_pool_mesh.material_override = hmat
+		add_child(headlight_pool_mesh)
+
 	cab_mat = _make_cutout_mat(cutout_shader, boss_tex)
 	left_arm_mat = _make_cutout_mat(cutout_shader, boss_tex)
 	right_arm_mat = _make_cutout_mat(cutout_shader, boss_tex)
 	crane_mat = _make_cutout_mat(cutout_shader, crane_tex)
 
-	# Build UV-sliced 3D cutout sub-meshes so Left & Right Buzzsaw Arms physically detach when shattered!
-	top_mesh = _make_uv_region_quad(0.0, 0.0, 1.0, 0.332, boss_width_m, boss_height_m, 0.0, cab_mat)
-	cab_mesh = _make_uv_region_quad(0.268, 0.332, 0.732, 0.672, boss_width_m, boss_height_m, -0.02, cab_mat)
-	lower_cab_mesh = _make_uv_region_quad(0.173, 0.672, 0.827, 1.0, boss_width_m, boss_height_m, -0.03, cab_mat)
+	# Build UV-sliced 3D cutout sub-meshes with real multi-plane Z separation so arms, bumper & stacks pop in 3D!
+	top_mesh = _make_uv_region_quad(0.0, 0.0, 1.0, 0.332, boss_width_m, boss_height_m, 0.22, cab_mat)
+	cab_mesh = _make_uv_region_quad(0.268, 0.332, 0.732, 0.672, boss_width_m, boss_height_m, 0.0, cab_mat)
+	lower_cab_mesh = _make_uv_region_quad(0.173, 0.672, 0.827, 1.0, boss_width_m, boss_height_m, -0.22, cab_mat)
 
-	left_arm_upper = _make_uv_region_quad(0.0, 0.332, 0.268, 0.672, boss_width_m, boss_height_m, -0.05, left_arm_mat)
-	left_arm_lower = _make_uv_region_quad(0.0, 0.672, 0.173, 1.0, boss_width_m, boss_height_m, -0.06, left_arm_mat)
+	left_arm_upper = _make_uv_region_quad(0.0, 0.332, 0.268, 0.672, boss_width_m, boss_height_m, -0.32, left_arm_mat)
+	left_arm_lower = _make_uv_region_quad(0.0, 0.672, 0.173, 1.0, boss_width_m, boss_height_m, -0.40, left_arm_mat)
 
-	right_arm_upper = _make_uv_region_quad(0.732, 0.332, 1.0, 0.672, boss_width_m, boss_height_m, -0.05, right_arm_mat)
-	right_arm_lower = _make_uv_region_quad(0.827, 0.672, 1.0, 1.0, boss_width_m, boss_height_m, -0.06, right_arm_mat)
+	right_arm_upper = _make_uv_region_quad(0.732, 0.332, 1.0, 0.672, boss_width_m, boss_height_m, -0.32, right_arm_mat)
+	right_arm_lower = _make_uv_region_quad(0.827, 0.672, 1.0, 1.0, boss_width_m, boss_height_m, -0.40, right_arm_mat)
 
 	# Articulated 3D Hydraulic Sky-Crane rising from behind Goliath's cab roof in Phase 2 & 3!
 	crane_mesh = MeshInstance3D.new()
@@ -107,8 +139,8 @@ func _make_cutout_mat(cutout_shader: Shader, tex: Texture2D) -> ShaderMaterial:
 		m.shader = cutout_shader
 		if tex != null:
 			m.set_shader_parameter(&"albedo_tex", tex)
-		m.set_shader_parameter(&"alpha_cutoff", 0.40)
-		m.set_shader_parameter(&"ambient_boost", 0.36)
+		m.set_shader_parameter(&"alpha_cutoff", 0.46)
+		m.set_shader_parameter(&"ambient_boost", 0.56)
 	return m
 
 func _make_uv_region_quad(
@@ -168,37 +200,32 @@ func _make_uv_region_quad(
 	return mi
 
 func _build_phase3_smoke() -> void:
-	phase3_smoke = GPUParticles3D.new()
+	phase3_smoke = CPUParticles3D.new()
 	phase3_smoke.position = Vector3(0.0, boss_height_m * 0.55, 0.0)
 	phase3_smoke.emitting = false
-	phase3_smoke.amount = 28
-	phase3_smoke.lifetime = 0.70
-	phase3_smoke.visibility_aabb = AABB(Vector3(-10, -4, -10), Vector3(20, 14, 20))
+	phase3_smoke.amount = 16
+	phase3_smoke.lifetime = 0.60
 	phase3_smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	phase3_smoke.direction = Vector3(0.0, 1.0, 0.3)
+	phase3_smoke.spread = 48.0
+	phase3_smoke.initial_velocity_min = 3.0
+	phase3_smoke.initial_velocity_max = 6.2
+	phase3_smoke.gravity = Vector3(0.0, 3.2, 4.0)
 
-	var pm := ParticleProcessMaterial.new()
-	pm.direction = Vector3(0.0, 1.0, 0.3)
-	pm.spread = 48.0
-	pm.initial_velocity_min = 3.0
-	pm.initial_velocity_max = 6.5
-	pm.gravity = Vector3(0.0, 3.5, 4.0)
 	var grad := Gradient.new()
-	grad.set_color(0, Color(1.0, 0.52, 0.12, 0.90))
+	grad.set_color(0, Color(1.0, 0.52, 0.12, 0.85))
 	grad.set_color(1, Color(0.18, 0.15, 0.14, 0.0))
-	var gt := GradientTexture1D.new()
-	gt.gradient = grad
-	pm.color_ramp = gt
-	phase3_smoke.process_material = pm
+	phase3_smoke.color_ramp = grad
 
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.85, 0.85)
+	qm.size = Vector2(0.28, 0.28)
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	sm.vertex_color_use_as_albedo = true
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	qm.material = sm
-	phase3_smoke.draw_pass_1 = qm
+	phase3_smoke.mesh = qm
 	cab_pivot.add_child(phase3_smoke)
 
 func get_cab_world() -> Vector3:

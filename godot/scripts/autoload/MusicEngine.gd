@@ -609,7 +609,8 @@ func _process(delta: float) -> void:
 	var avail: int = _playback.get_frames_available()
 	if avail <= 0:
 		return
-	var to_fill: int = mini(avail, 2048)
+	var max_chunk: int = 880 if OS.has_feature("web") else 2048
+	var to_fill: int = mini(avail, max_chunk)
 	_fill_frames(to_fill)
 
 func _fill_frames(count: int) -> void:

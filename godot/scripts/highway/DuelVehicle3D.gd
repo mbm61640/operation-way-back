@@ -1,15 +1,14 @@
 class_name DuelVehicle3D
 extends Node3D
 
-# OPERATION: WAY-BACK! — True 3D KND Vehicle Duelist (Godot 4.8)
-# - Close-range, menacing 3D highway rival (Z = 5.8m .. 15.5m) casting real 3D shadows on the curved asphalt!
-# - Flashes amber 3D turn-signal blinkers (0.75s tell) before changing lanes.
-# - 3 Targetable 3D Sub-Zones (LEFT TIRE, RIGHT TIRE, WEAPON MOUNT) + MAIN CHASSIS:
-#     * Tire Blowout -> spinning 3D wheel debris, ±11° chassis tilt, rim-sparks GPUParticles3D, Trail3D skidmark & sideways fishtail!
-#     * Weapon Mount Shatter -> cancels windup, launches 3D scrap debris, stuns 2.6s & +22 HYPE!
-#     * Bull-Bar Armor on Semi -> deflects frontal low shots unless pierced OR flanked by leaning A/D!
-# - 5 Distinct 2-Attack Duelists (Muscle Sedan, Rival Minivan, Truancy Police, Armored Semi, Sky-Chopper)
-# - Dramatic 1.25s 3D WRECKING spin-out off the shoulder in thick smoke & comic explosion puffs (zero instant erase!).
+# OPERATION: WAY-BACK! — Dimensional 3D KND Vehicle Duelist (Godot 4.8)
+# - Dynamic 3-Angle 3D Perspective (`3/4 Left-Side-Front`, `Dead-Front`, `3/4 Right-Side-Front`) driven by real
+#   Camera3D viewing angle + lane position + player [A]/[D] backseat lean + active lane-cut steering!
+# - 5-Slice 3D Volumetric Extrusion Stack (~0.70m chassis thickness + pitch-black Cartoon Network ink backplate)
+# - Grounded Under-Chassis Asphalt Contact Shadow + 4-Tire Contact Patches + Warm Dual Headlight Road Pools!
+# - 3 Targetable 3D Sub-Zones (LEFT TIRE, RIGHT TIRE, WEAPON MOUNT) + MAIN CHASSIS & 1.25s 3D shoulder wreck spin-out.
+
+const GroundFxShader: Shader = preload("res://shaders/vehicle_ground_fx.gdshader")
 
 enum DuelState {
 	ENTERING,
@@ -52,6 +51,8 @@ var altitude_m: float = 0.0
 
 # Dimensions in 3D meters
 var width_m: float = 2.35
+var width_front_m: float = 2.35
+var width_3q_m: float = 2.75
 var height_m: float = 2.35
 var half_width: float = 1.15
 
@@ -91,10 +92,26 @@ var wreck_dir: float = 1.0
 var wreck_puff_timer: float = 0.0
 var seed_val: float = 0.0
 
-# Child 3D Visual Nodes
+# Multi-Angle & Volumetric 3D Child Visual Nodes
+var tex_front: Texture2D = null
+var tex_3q: Texture2D = null
+var _view_sector: int = 0 # 0 = front, -1 = left-lane 3/4 (grille left, side right), +1 = right-lane 3/4 (flipped)
+var _view_pop: float = 0.0
+
 var visual_pivot: Node3D = null
+var body_flip_holder: Node3D = null
 var body_mesh: MeshInstance3D = null
 var body_mat: ShaderMaterial = null
+var depth_slices: Array[MeshInstance3D] = []
+var depth_mat: ShaderMaterial = null
+var backplate_mesh: MeshInstance3D = null
+var backplate_mat: ShaderMaterial = null
+
+var ground_shadow_mesh: MeshInstance3D = null
+var ground_shadow_mat: ShaderMaterial = null
+var headlight_pool_mesh: MeshInstance3D = null
+var headlight_pool_mat: ShaderMaterial = null
+
 var blinker_mesh: MeshInstance3D = null
 var blinker_mat: StandardMaterial3D = null
 var tell_light: OmniLight3D = null
@@ -102,11 +119,11 @@ var police_light: OmniLight3D = null
 var beam_mesh: MeshInstance3D = null
 var beam_mat: ShaderMaterial = null
 
-var left_rim_sparks: GPUParticles3D = null
-var right_rim_sparks: GPUParticles3D = null
+var left_rim_sparks: CPUParticles3D = null
+var right_rim_sparks: CPUParticles3D = null
 var left_skid_trail: Trail3D = null
 var right_skid_trail: Trail3D = null
-var smoke_particles: GPUParticles3D = null
+var smoke_particles: CPUParticles3D = null
 
 # Live backwards-compatible Dictionary synced every frame for Main.gd / HUD / Autopilot
 var sync_dict: Dictionary = {}
@@ -136,7 +153,7 @@ func setup_vehicle(
 	match vehicle_type:
 		"sedan":
 			tex_key = "enemy_sedan"
-			height_m = 2.38
+			height_m = 2.44
 			hp = roundf(365.0 * leg_scale)
 			left_tire_hp = roundf(96.0 * leg_scale)
 			right_tire_hp = left_tire_hp
@@ -146,7 +163,7 @@ func setup_vehicle(
 			attack_cd = randf_range(0.65, 1.05)
 		"minivan":
 			tex_key = "enemy_minivan"
-			height_m = 2.52
+			height_m = 2.58
 			hp = roundf(495.0 * leg_scale)
 			left_tire_hp = roundf(118.0 * leg_scale)
 			right_tire_hp = left_tire_hp
@@ -156,7 +173,7 @@ func setup_vehicle(
 			attack_cd = randf_range(0.70, 1.10)
 		"police":
 			tex_key = "enemy_police"
-			height_m = 2.32
+			height_m = 2.38
 			hp = roundf(460.0 * leg_scale)
 			left_tire_hp = roundf(112.0 * leg_scale)
 			right_tire_hp = left_tire_hp
@@ -166,7 +183,7 @@ func setup_vehicle(
 			attack_cd = randf_range(0.65, 1.05)
 		"semi":
 			tex_key = "enemy_semi"
-			height_m = 3.42
+			height_m = 3.48
 			hp = roundf(810.0 * leg_scale)
 			left_tire_hp = roundf(148.0 * leg_scale)
 			right_tire_hp = left_tire_hp
@@ -176,7 +193,7 @@ func setup_vehicle(
 			attack_cd = randf_range(0.85, 1.25)
 		"chopper":
 			tex_key = "enemy_chopper"
-			height_m = 2.30
+			height_m = 2.34
 			altitude_m = 4.05
 			hp = roundf(640.0 * leg_scale)
 			left_tire_hp = 0.0
@@ -231,39 +248,112 @@ func setup_vehicle(
 		z_m = start_z_override if start_z_override > 0.0 else 30.0
 
 	_build_3d_rig(tex_key, cutout_shader, beam_shader)
+	_update_3d_perspective_sector(0.0, true)
 	_refresh_sync_dict(Vector2(640.0, 360.0), Vector2(640.0, 310.0), 64.0, 36.0)
 
 func _build_3d_rig(tex_key: String, cutout_shader: Shader, beam_shader: Shader) -> void:
-	var tex: Texture2D = PropSpriteLoader.get_highway_tex(tex_key)
-	var aspect: float = 1.0
-	if tex != null:
-		aspect = float(tex.get_width()) / maxf(1.0, float(tex.get_height()))
-	width_m = height_m * aspect
-	half_width = width_m * 0.46
+	var is_web: bool = OS.has_feature("web")
+	tex_front = PropSpriteLoader.get_highway_tex(tex_key)
+	if not is_air and not is_roadside:
+		tex_3q = PropSpriteLoader.get_highway_tex(tex_key + "_3q")
+
+	var aspect_f: float = 1.0
+	if tex_front != null:
+		aspect_f = float(tex_front.get_width()) / maxf(1.0, float(tex_front.get_height()))
+	width_front_m = height_m * aspect_f
+
+	if tex_3q != null:
+		var aspect_3q: float = float(tex_3q.get_width()) / maxf(1.0, float(tex_3q.get_height()))
+		width_3q_m = height_m * aspect_3q
+	else:
+		width_3q_m = width_front_m
+
+	width_m = width_front_m
+	half_width = width_front_m * 0.46
+
+	# 1. Grounded Under-Chassis Asphalt Contact Shadow + 4-Tire Contact Patches!
+	if GroundFxShader != null:
+		ground_shadow_mesh = MeshInstance3D.new()
+		ground_shadow_mesh.name = "AsphaltContactShadow3D"
+		var sq := PlaneMesh.new()
+		var sh_len: float = 4.2 if vehicle_type == "semi" else (2.4 if is_roadside else 2.9)
+		sq.size = Vector2(width_front_m * 1.04, sh_len)
+		ground_shadow_mesh.mesh = sq
+		ground_shadow_mesh.position = Vector3(0.0, 0.035, 0.08)
+		ground_shadow_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ground_shadow_mat = ShaderMaterial.new()
+		ground_shadow_mat.shader = GroundFxShader
+		ground_shadow_mat.set_shader_parameter(&"effect_mode", 0)
+		var sh_alpha: float = 0.50 if is_air else 0.88
+		ground_shadow_mat.set_shader_parameter(&"tint_color", Color(0.035, 0.03, 0.03, sh_alpha))
+		ground_shadow_mesh.material_override = ground_shadow_mat
+		add_child(ground_shadow_mesh)
+
+		# 2. Warm Dual Headlight Road Pools ahead of front bumper on the 3D asphalt!
+		if not is_air and not is_roadside:
+			headlight_pool_mesh = MeshInstance3D.new()
+			headlight_pool_mesh.name = "HeadlightRoadPool3D"
+			var hq := PlaneMesh.new()
+			hq.size = Vector2(width_front_m * 1.08, 3.1)
+			headlight_pool_mesh.mesh = hq
+			headlight_pool_mesh.position = Vector3(0.0, 0.042, -1.65)
+			headlight_pool_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			headlight_pool_mat = ShaderMaterial.new()
+			headlight_pool_mat.shader = GroundFxShader
+			headlight_pool_mat.set_shader_parameter(&"effect_mode", 1)
+			headlight_pool_mat.set_shader_parameter(&"tint_color", Color(1.0, 0.88, 0.46, 0.26))
+			headlight_pool_mesh.material_override = headlight_pool_mat
+			add_child(headlight_pool_mesh)
 
 	visual_pivot = Node3D.new()
 	visual_pivot.name = "VisualPivot"
 	add_child(visual_pivot)
 
+	body_flip_holder = Node3D.new()
+	body_flip_holder.name = "BodyFlipHolder"
+	visual_pivot.add_child(body_flip_holder)
+
+	var y_center: float = 0.0 if is_air else height_m * 0.47
+
+	# 3. Primary Hand-Painted Front / 3-Quarter Gouache Face
 	body_mesh = MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(width_m, height_m)
-	# Bottom-anchored for ground vehicles so wheels plant right onto the 3D highway asphalt!
-	q.center_offset = Vector3(0.0, 0.0 if is_air else height_m * 0.47, 0.0)
+	q.center_offset = Vector3(0.0, y_center, 0.0)
 	body_mesh.mesh = q
 	body_mesh.rotation.y = PI
-	body_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	body_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if is_web else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
-	if cutout_shader != null and tex != null:
+	if cutout_shader != null and tex_front != null:
 		body_mat = ShaderMaterial.new()
 		body_mat.shader = cutout_shader
-		body_mat.set_shader_parameter(&"albedo_tex", tex)
-		body_mat.set_shader_parameter(&"alpha_cutoff", 0.40)
-		body_mat.set_shader_parameter(&"ambient_boost", 0.34)
+		body_mat.set_shader_parameter(&"albedo_tex", tex_front)
+		body_mat.set_shader_parameter(&"alpha_cutoff", 0.46)
+		body_mat.set_shader_parameter(&"ambient_boost", 0.56)
 		body_mesh.material_override = body_mat
-	visual_pivot.add_child(body_mesh)
+	body_flip_holder.add_child(body_mesh)
 
-	# 3D Amber Turn-Signal Blinker Quad
+	# 4. Subtle 0.06m Comic-Ink Silhouette Rim Backplate (casts full 3D shadow with zero ghost-accordion echo!)
+	if cutout_shader != null and tex_front != null:
+		backplate_mat = ShaderMaterial.new()
+		backplate_mat.shader = cutout_shader
+		backplate_mat.set_shader_parameter(&"albedo_tex", tex_front)
+		backplate_mat.set_shader_parameter(&"tint_color", Color(0.065, 0.05, 0.04, 1.0))
+		backplate_mat.set_shader_parameter(&"alpha_cutoff", 0.46)
+		backplate_mat.set_shader_parameter(&"ambient_boost", 0.04)
+
+		backplate_mesh = MeshInstance3D.new()
+		var bq_back := QuadMesh.new()
+		bq_back.size = Vector2(width_m * 1.016, height_m * 1.016)
+		bq_back.center_offset = Vector3(0.0, y_center, 0.0)
+		backplate_mesh.mesh = bq_back
+		backplate_mesh.rotation.y = PI
+		backplate_mesh.position = Vector3(0.0, 0.0, 0.05)
+		backplate_mesh.material_override = backplate_mat
+		backplate_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if is_web else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		body_flip_holder.add_child(backplate_mesh)
+
+	# 5. 3D Amber Turn-Signal Blinker Quad
 	blinker_mesh = MeshInstance3D.new()
 	var bq := QuadMesh.new()
 	bq.size = Vector2(0.42, 0.28)
@@ -279,7 +369,7 @@ func _build_3d_rig(tex_key: String, cutout_shader: Shader, beam_shader: Shader) 
 	blinker_mesh.visible = false
 	visual_pivot.add_child(blinker_mesh)
 
-	# Telegraph / Headlight Flare OmniLight3D
+	# 6. Telegraph / Headlight Flare OmniLight3D
 	tell_light = OmniLight3D.new()
 	tell_light.position = Vector3(0.0, height_m * 0.65, -0.55)
 	tell_light.omni_range = 7.5
@@ -287,7 +377,7 @@ func _build_3d_rig(tex_key: String, cutout_shader: Shader, beam_shader: Shader) 
 	tell_light.shadow_enabled = false
 	visual_pivot.add_child(tell_light)
 
-	# Truancy Police Cruiser Real Red & Blue 3D Highway Strobe Light!
+	# 7. Truancy Police Cruiser Real Red & Blue 3D Highway Strobe Light
 	if vehicle_type == "police":
 		police_light = OmniLight3D.new()
 		police_light.position = Vector3(0.0, height_m * 0.92, -0.35)
@@ -297,7 +387,7 @@ func _build_3d_rig(tex_key: String, cutout_shader: Shader, beam_shader: Shader) 
 		police_light.shadow_enabled = false
 		visual_pivot.add_child(police_light)
 
-	# 3D Volumetric Spotlight Cone (Police) / Search-Beam (Chopper)
+	# 8. 3D Volumetric Spotlight Cone (Police) / Search-Beam (Chopper)
 	if (vehicle_type == "police" or vehicle_type == "chopper") and beam_shader != null:
 		beam_mesh = MeshInstance3D.new()
 		var cm := QuadMesh.new()
@@ -315,7 +405,7 @@ func _build_3d_rig(tex_key: String, cutout_shader: Shader, beam_shader: Shader) 
 		beam_mesh.visible = false
 		add_child(beam_mesh)
 
-	# Wheel Rim Sparks & Dark Skidmark Trail3D nodes (activated on Tire Blowout!)
+	# 9. Wheel Rim Sparks & Dark Skidmark Trail3D nodes (activated on Tire Blowout!)
 	if not is_air and not is_roadside:
 		left_rim_sparks = _create_rim_spark_emitter(Vector3(half_width * 0.72, 0.22, -0.20))
 		right_rim_sparks = _create_rim_spark_emitter(Vector3(-half_width * 0.72, 0.22, -0.20))
@@ -324,32 +414,92 @@ func _build_3d_rig(tex_key: String, cutout_shader: Shader, beam_shader: Shader) 
 
 	smoke_particles = _create_wreck_smoke_emitter()
 
-func _create_rim_spark_emitter(local_pos: Vector3) -> GPUParticles3D:
-	var p := GPUParticles3D.new()
+func _update_3d_perspective_sector(cam_lat_m: float, force: bool = false) -> void:
+	if is_roadside:
+		return
+	var rel_lat: float = current_lat_m - cam_lat_m
+	var view_angle: float = atan2(rel_lat, maxf(4.5, z_m)) + lateral_vel * 0.045
+
+	if is_air:
+		# enemy_chopper.png is already painted in 3/4 view (nose left, tail right): flip cleanly toward center!
+		var air_flip: bool = (view_angle > 0.08)
+		if body_flip_holder != null:
+			body_flip_holder.scale.x = -1.0 if air_flip else 1.0
+		return
+
+	if tex_3q == null:
+		return
+
+	var desired_sector: int = _view_sector
+	if _view_sector == 0:
+		if view_angle > 0.145:
+			desired_sector = 1
+		elif view_angle < -0.145:
+			desired_sector = -1
+	elif _view_sector == 1:
+		if view_angle < -0.145:
+			desired_sector = -1
+		elif view_angle < 0.088:
+			desired_sector = 0
+	elif _view_sector == -1:
+		if view_angle > 0.145:
+			desired_sector = 1
+		elif view_angle > -0.088:
+			desired_sector = 0
+
+	if not force and desired_sector == _view_sector:
+		return
+
+	_view_sector = desired_sector
+	if not force:
+		_view_pop = 1.0
+
+	var use_3q: bool = (_view_sector != 0)
+	var active_tex: Texture2D = tex_3q if use_3q else tex_front
+	width_m = width_3q_m if use_3q else width_front_m
+
+	if body_mat != null and active_tex != null:
+		body_mat.set_shader_parameter(&"albedo_tex", active_tex)
+	if depth_mat != null and active_tex != null:
+		depth_mat.set_shader_parameter(&"albedo_tex", active_tex)
+	if backplate_mat != null and active_tex != null:
+		backplate_mat.set_shader_parameter(&"albedo_tex", active_tex)
+
+	var q_main: QuadMesh = body_mesh.mesh as QuadMesh if body_mesh != null else null
+	if q_main != null:
+		q_main.size = Vector2(width_m, height_m)
+
+	if backplate_mesh != null:
+		var bq_b: QuadMesh = backplate_mesh.mesh as QuadMesh
+		if bq_b != null:
+			bq_b.size = Vector2(width_m * 1.016, height_m * 1.016)
+		backplate_mesh.position = Vector3(0.0, 0.0, 0.05)
+
+	if body_flip_holder != null:
+		# Raw _3q sprite has front grille on screen-left & side doors receding toward screen-right (sector -1).
+		# Sector +1 (right lane / turning right) mirrors X so front grille is on screen-right & side doors converge inward!
+		body_flip_holder.scale.x = -1.0 if (_view_sector == 1) else 1.0
+
+func _create_rim_spark_emitter(local_pos: Vector3) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
 	p.position = local_pos
 	p.emitting = false
-	p.amount = 18
-	p.lifetime = 0.28
-	p.visibility_aabb = AABB(Vector3(-6, -4, -6), Vector3(12, 8, 12))
+	p.amount = 14
+	p.lifetime = 0.26
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-	var pm := ParticleProcessMaterial.new()
-	pm.direction = Vector3(0.0, 0.65, 1.0)
-	pm.spread = 48.0
-	pm.initial_velocity_min = 4.0
-	pm.initial_velocity_max = 9.0
-	pm.gravity = Vector3(0.0, -16.0, 0.0)
+	p.direction = Vector3(0.0, 0.65, 1.0)
+	p.spread = 48.0
+	p.initial_velocity_min = 4.0
+	p.initial_velocity_max = 9.0
+	p.gravity = Vector3(0.0, -16.0, 0.0)
 
 	var grad := Gradient.new()
 	grad.set_color(0, Color("#ffd23f"))
 	grad.set_color(1, Color(1.0, 0.35, 0.05, 0.0))
-	var gt := GradientTexture1D.new()
-	gt.gradient = grad
-	pm.color_ramp = gt
-	p.process_material = pm
+	p.color_ramp = grad
 
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.16, 0.16)
+	qm.size = Vector2(0.15, 0.15)
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
@@ -357,7 +507,7 @@ func _create_rim_spark_emitter(local_pos: Vector3) -> GPUParticles3D:
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	qm.material = sm
-	p.draw_pass_1 = qm
+	p.mesh = qm
 	add_child(p)
 	return p
 
@@ -381,46 +531,39 @@ func _create_skid_trail(local_pos: Vector3) -> Trail3D:
 	holder.add_child(tr)
 	return tr
 
-func _create_wreck_smoke_emitter() -> GPUParticles3D:
-	var p := GPUParticles3D.new()
+func _create_wreck_smoke_emitter() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
 	p.position = Vector3(0.0, height_m * 0.45, 0.0)
 	p.emitting = false
-	p.amount = 14
-	p.lifetime = 0.58
-	p.visibility_aabb = AABB(Vector3(-10, -4, -10), Vector3(20, 14, 20))
+	p.amount = 12
+	p.lifetime = 0.55
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-	var pm := ParticleProcessMaterial.new()
-	pm.direction = Vector3(0.0, 1.0, 0.4)
-	pm.spread = 52.0
-	pm.initial_velocity_min = 2.4
-	pm.initial_velocity_max = 5.2
-	pm.gravity = Vector3(0.0, 2.8, 3.5)
-	pm.scale_min = 0.55
-	pm.scale_max = 1.15
+	p.direction = Vector3(0.0, 1.0, 0.4)
+	p.spread = 52.0
+	p.initial_velocity_min = 2.4
+	p.initial_velocity_max = 5.2
+	p.gravity = Vector3(0.0, 2.8, 3.5)
+	p.scale_amount_min = 0.55
+	p.scale_amount_max = 1.15
 
 	var grad := Gradient.new()
 	grad.set_color(0, Color(0.22, 0.17, 0.14, 0.72))
 	grad.set_color(1, Color(0.14, 0.11, 0.10, 0.0))
-	var gt := GradientTexture1D.new()
-	gt.gradient = grad
-	pm.color_ramp = gt
-	p.process_material = pm
+	p.color_ramp = grad
 
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.24, 0.24)
+	qm.size = Vector2(0.22, 0.22)
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	sm.vertex_color_use_as_albedo = true
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	qm.material = sm
-	p.draw_pass_1 = qm
+	p.mesh = qm
 	add_child(p)
 	return p
 
 # ---- 3D TARGETABLE SUB-ZONES IN WORLD SPACE ----
-# Note: Screen-left of vehicle = -lat = +X in world space; Screen-right = +lat = -X in world space.
 
 func get_center_world() -> Vector3:
 	return global_position + Vector3(0.0, 0.0 if is_air else height_m * 0.46, 0.0)
@@ -429,10 +572,8 @@ func get_mount_world() -> Vector3:
 	if is_air:
 		return global_position + Vector3(0.0, -height_m * 0.18, -0.25)
 	elif vehicle_type == "minivan":
-		# Sliding side-door rocket rack / roof
-		return global_position + Vector3(0.0, height_m * 0.64, -0.20)
+		return global_position + Vector3(0.0, height_m * 0.80, -0.20)
 	elif vehicle_type == "semi":
-		# High cab roof Air-Horn stack above the armored bull-bar!
 		return global_position + Vector3(0.0, height_m * 0.80, -0.25)
 	return global_position + Vector3(0.0, height_m * 0.80, -0.20)
 
@@ -445,7 +586,6 @@ func get_right_tire_world() -> Vector3:
 func is_semi_flanked_by_lean(player_lean_m: float) -> bool:
 	if not has_bullbar_armor:
 		return true
-	# Leaning across the backseat opens a flanking sightline around the Semi's front bull-bar!
 	return absf(player_lean_m - current_lat_m * 0.35) >= 0.42
 
 func apply_lateral_shove(lat_impulse_mps: float) -> void:
@@ -482,7 +622,7 @@ func queue_lane_change(new_lane_idx: int, lanes_arr: Array[float]) -> void:
 	pending_lane_idx = clamped
 	var next_lat: float = lanes_arr[clamped]
 	blinker_dir = -1.0 if next_lat < current_lat_m else 1.0
-	blinker_timer = 0.75 # 0.75s authentic amber turn-signal tell!
+	blinker_timer = 0.75
 
 func begin_telegraph(attack_id: String, windup_sec: float, big_hit: bool = false, p_spotlight_side: float = -1.0) -> void:
 	state = DuelState.TELEGRAPHING
@@ -504,6 +644,8 @@ func begin_wreck(push_lat_dir: float = 0.0) -> void:
 		beam_mesh.visible = false
 	if blinker_mesh != null:
 		blinker_mesh.visible = false
+	if headlight_pool_mesh != null:
+		headlight_pool_mesh.visible = false
 	if tell_light != null:
 		tell_light.light_energy = 0.0
 	if body_mat != null:
@@ -526,7 +668,6 @@ func tick_duelist(
 	cam: Camera3D,
 	road_speed_mps: float
 ) -> Dictionary:
-	# Returns action events dict if an attack fires, bumper-rams, or wreck completes this frame!
 	var evt: Dictionary = {}
 
 	hit_flash = maxf(0.0, hit_flash - dt * 8.5)
@@ -534,6 +675,7 @@ func tick_duelist(
 	sap_timer = maxf(0.0, sap_timer - dt)
 	sideswipe_cd = maxf(0.0, sideswipe_cd - dt)
 	recoil_z = move_toward(recoil_z, 0.0, dt * 6.5)
+	_view_pop = maxf(0.0, _view_pop - dt * 13.0)
 
 	if body_mat != null:
 		body_mat.set_shader_parameter(&"flash", clampf(hit_flash, 0.0, 1.0))
@@ -544,11 +686,24 @@ func tick_duelist(
 		else:
 			body_mat.set_shader_parameter(&"tint_color", Color.WHITE)
 
-	# Police Cruiser Red & Blue Alternating 3D OmniLight3D!
+	if ground_shadow_mat != null:
+		ground_shadow_mat.set_shader_parameter(&"left_tire_ok", 0.35 if left_tire_blown else 1.0)
+		ground_shadow_mat.set_shader_parameter(&"right_tire_ok", 0.35 if right_tire_blown else 1.0)
+
+	if headlight_pool_mat != null:
+		if state == DuelState.TELEGRAPHING:
+			var hcol := Color(1.0, 0.32, 0.24, 0.62) if is_big_attack else Color(1.0, 0.88, 0.36, 0.58)
+			headlight_pool_mat.set_shader_parameter(&"tint_color", hcol)
+		else:
+			headlight_pool_mat.set_shader_parameter(&"tint_color", Color(1.0, 0.88, 0.46, 0.26))
+
 	if police_light != null:
 		var red_phase: bool = (int(elapsed * 13.0) % 2 == 0)
 		police_light.light_color = Color("#ff2638") if red_phase else Color("#2979ff")
 		police_light.light_energy = 3.4 if state == DuelState.TELEGRAPHING else 2.2
+
+	var cam_lat_m: float = -cam.global_position.x if cam != null else 0.0
+	_update_3d_perspective_sector(cam_lat_m, false)
 
 	# 1. DRAMATIC 1.25s 3D WRECKAGE SPIN-OUT OFF THE SHOULDER!
 	if state == DuelState.WRECKING:
@@ -565,6 +720,8 @@ func tick_duelist(
 
 		if world != null:
 			global_position = world.get_road_point(z_m, current_lat_m, altitude_m)
+			if ground_shadow_mesh != null:
+				ground_shadow_mesh.position.y = (0.035 - altitude_m) if is_air else 0.035
 		if visual_pivot != null:
 			visual_pivot.rotation = Vector3(wheelie_pitch, body_yaw, body_roll)
 
@@ -576,7 +733,7 @@ func tick_duelist(
 		_update_projected_coords(cam)
 		return evt
 
-	# Burn DoT (Roman Candle / Chili Hot-Sauce)
+	# Burn DoT
 	if burn_timer > 0.0:
 		burn_timer -= dt
 		burn_accum += dt
@@ -584,7 +741,7 @@ func tick_duelist(
 			burn_accum = 0.0
 			evt["burn_tick"] = 8.0
 
-	# 2. ROADSIDE TURRET MOTION (recedes smoothly along shoulder as Dad drives forward)
+	# 2. ROADSIDE TURRET MOTION
 	if is_roadside:
 		life_timer -= dt
 		z_m += road_speed_mps * dt * 0.48
@@ -618,8 +775,6 @@ func tick_duelist(
 		var blink_on: bool = (int(blinker_timer * 13.0) % 2 == 0)
 		if blinker_mesh != null:
 			blinker_mesh.visible = blink_on and not is_air
-			# Screen-left (-1) = +X in local rotated mesh? Wait: body_mesh has rotation.y = PI!
-			# In visual_pivot space (not rotated by PI), world +X is screen-left (-lat), world -X is screen-right (+lat)!
 			blinker_mesh.position = Vector3(-blinker_dir * half_width * 0.78, height_m * 0.42, -0.32)
 		if blinker_timer <= 0.0:
 			if blinker_mesh != null:
@@ -633,7 +788,7 @@ func tick_duelist(
 		if blinker_mesh != null:
 			blinker_mesh.visible = false
 
-	# 4. FOAM-BLINDED DRUNKEN SWERVE (2-Liter Fizz Bazooka!)
+	# 4. FOAM-BLINDED DRUNKEN SWERVE
 	if blind_timer > 0.0:
 		blind_timer -= dt
 		lateral_vel += sin(elapsed * 10.5 + seed_val) * 18.0 * dt
@@ -648,7 +803,7 @@ func tick_duelist(
 
 	var blown_tilt: float = 0.0
 	if left_tire_blown and not right_tire_blown:
-		blown_tilt = -0.19 # ~11° permanent wounded tilt!
+		blown_tilt = -0.19
 	elif right_tire_blown and not left_tire_blown:
 		blown_tilt = 0.19
 
@@ -656,7 +811,7 @@ func tick_duelist(
 	var target_roll: float = clampf(blown_tilt + lateral_vel * 0.045 - road_curve_val * 0.06, -0.34, 0.34)
 	body_roll = lerpf(body_roll, target_roll, minf(1.0, dt * 10.0))
 
-	# 6. STATE MACHINE & Z-DISTANCE PACING (ENTERING -> CRUISING -> TELEGRAPHING -> ATTACKING -> RECOVERING)
+	# 6. STATE MACHINE & Z-DISTANCE PACING
 	var desired_z: float = cruise_z_m + recoil_z
 	var z_lerp_spd: float = 2.6
 	var target_pitch: float = 0.0
@@ -668,6 +823,7 @@ func tick_duelist(
 		DuelState.ENTERING:
 			desired_z = cruise_z_m
 			z_lerp_spd = 3.2
+			target_pitch = 0.035 # Subtle forward brake-dive as rival catches Dad's tailgate!
 			if absf(z_m - cruise_z_m) <= 1.2:
 				state = DuelState.CRUISING
 		DuelState.CRUISING:
@@ -687,30 +843,28 @@ func tick_duelist(
 				body_mat.set_shader_parameter(&"highlight", pulse * 0.95)
 
 			if active_attack == "bumper_ram":
-				# Muscle Sedan pulls back slightly, flares yellow headlights & lifts front end in a wheelie!
 				desired_z = cruise_z_m + 1.4
 				target_pitch = -0.15
 				if tell_light != null:
 					tell_light.light_color = Color("#ffe047")
 					tell_light.light_energy = 3.5
 			elif active_attack == "spotlight_cone" and beam_mesh != null:
-				# Police Cruiser projects 3D searchlight cone onto Left or Right half of rear window!
 				beam_mesh.visible = true
 				var spot_lat: float = spotlight_side * 1.15
 				var origin_pt: Vector3 = get_mount_world()
 				var window_pt := Vector3(-spot_lat, 1.38, 0.4)
 				_orient_beam_between(origin_pt, window_pt, 2.2)
 			elif active_attack == "search_beam" and beam_mesh != null:
-				# Sky-Chopper projects 3D crimson grapple search-beam onto the tailgate window!
 				beam_mesh.visible = true
 				var origin_pt2: Vector3 = get_mount_world()
 				var sweep_lat: float = sin(elapsed * 5.0) * 0.85
 				_orient_beam_between(origin_pt2, Vector3(-sweep_lat, 1.35, 0.5), 2.5)
 			elif active_attack == "flare_volley":
-				target_pitch = 0.16 # Chopper nose-dip tell!
+				target_pitch = 0.16
 				desired_z = maxf(7.5, cruise_z_m - 1.2)
 			else:
 				desired_z = maxf(5.8, cruise_z_m - 1.1)
+				target_pitch = -0.04
 				if tell_light != null:
 					tell_light.light_color = Color("#ff3b30") if is_big_attack else Color("#ffb703")
 					tell_light.light_energy = 2.8 * pulse
@@ -724,7 +878,6 @@ func tick_duelist(
 
 		DuelState.ATTACKING:
 			if active_attack == "bumper_ram":
-				# High-speed 3D tailgate charge straight down its lane to Z = 3.55m!
 				target_pitch = -0.08
 				z_m = move_toward(z_m, 3.45, dt * 19.5)
 				desired_z = z_m
@@ -751,6 +904,7 @@ func tick_duelist(
 			if beam_mesh != null:
 				beam_mesh.visible = false
 			desired_z = cruise_z_m + 0.9
+			target_pitch = 0.03
 			state_timer -= dt
 			if state_timer <= 0.0:
 				state = DuelState.CRUISING
@@ -771,14 +925,27 @@ func tick_duelist(
 
 	wheelie_pitch = lerpf(wheelie_pitch, target_pitch, minf(1.0, dt * 10.0))
 
-	# Position & orient in true 3D highway space!
-	var bob_y: float = sin(elapsed * 6.5 + seed_val) * 0.16 if is_air else sin(elapsed * 26.0 + seed_val) * 0.025
+	# Dual-frequency V8 engine idle vibration + asphalt road suspension bounce!
+	var engine_rumble: float = sin(elapsed * 44.0 + seed_val) * 0.012 + sin(elapsed * 13.5 + seed_val * 1.7) * 0.024
+	var bob_y: float = (sin(elapsed * 6.5 + seed_val) * 0.16) if is_air else engine_rumble
+	var lowered_y: float = -0.09 if (left_tire_blown or right_tire_blown) else 0.0
+
 	if world != null:
-		global_position = world.get_road_point(z_m, current_lat_m, (altitude_m if is_air else 0.0) + bob_y)
+		global_position = world.get_road_point(z_m, current_lat_m, (altitude_m if is_air else 0.0))
 		var road_yaw: float = world.get_road_yaw(z_m)
-		var steer_yaw: float = clampf(-lateral_vel * 0.035, -0.28, 0.28)
+		var steer_yaw: float = clampf(-lateral_vel * 0.038, -0.30, 0.30)
 		if visual_pivot != null:
+			visual_pivot.position.y = bob_y + lowered_y
 			visual_pivot.rotation = Vector3(wheelie_pitch, road_yaw + steer_yaw, body_roll)
+			var pop_s := Vector3(1.0 - _view_pop * 0.025, 1.0 + _view_pop * 0.038, 1.0)
+			visual_pivot.scale = pop_s
+		if ground_shadow_mesh != null:
+			# Keep contact shadow glued flat onto the 3D asphalt surface right beneath the vehicle!
+			var sh_x: float = (-0.18 * float(_view_sector)) if _view_sector != 0 else 0.0
+			ground_shadow_mesh.position = Vector3(sh_x, (0.035 - altitude_m) if is_air else 0.035, 0.08)
+			ground_shadow_mesh.rotation.y = road_yaw + steer_yaw * 0.65
+		if headlight_pool_mesh != null:
+			headlight_pool_mesh.rotation.y = road_yaw + steer_yaw
 
 	_update_projected_coords(cam)
 	return evt
@@ -793,7 +960,6 @@ func _orient_beam_between(from_world: Vector3, to_world: Vector3, width: float) 
 		q.size = Vector2(width, dist)
 		q.center_offset = Vector3(0.0, -dist * 0.5, 0.0)
 	beam_mesh.global_position = from_world
-	# Orient local -Y along diff toward window while facing camera!
 	var dir: Vector3 = diff / dist
 	var right_axis: Vector3 = dir.cross(Vector3.FORWARD)
 	if right_axis.length_squared() < 0.001:

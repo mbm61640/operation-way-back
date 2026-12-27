@@ -2,11 +2,9 @@ class_name HighwayWorld3D
 extends Node3D
 
 # OPERATION: WAY-BACK! — True 3D Winding & Undulating California Highway World (Godot 4.8)
-# - ProceduralSkyMaterial + TONE_MAPPER_AGX + atmospheric depth fog + subtle glow per California route theme
-# - DirectionalLight3D with real-time 3D shadows cast by every pursuing vehicle, chopper, log, barrel & stand
-# - 46-slice dynamic 3D ArrayMesh highway ribbon with S-bends, hills, double-yellow stripes, ocean surf & bridge curbs
-# - Far panoramic hand-painted California gouache horizon (bg_coast.jpg / bg_desert.jpg / bg_redwoods.jpg)
-# - True 3D Golden Gate Tower portals & streaming 3D California roadside landmarks using diorama_cutout.gdshader
+# - GPU-curved 46-slice 3D highway ribbon (built ONLY when biome/bridge geometry changes — zero per-frame mesh uploads!)
+# - Zero milky close-range fog or bloom washout: vehicles render with 100% rich Cartoon Network gouache colors & pitch-black ink!
+# - Pre-allocated 14-slot 3D Particle Burst Pool + automatic WebGL2 60-FPS quality optimization when `OS.has_feature("web")`.
 
 const ROAD_HALF_WIDTH: float = 5.20
 const SHOULDER_HALF_WIDTH: float = 6.05
@@ -14,6 +12,7 @@ const APRON_HALF_WIDTH: float = 34.0
 const Z_NEAR: float = -2.2
 const Z_FAR: float = 88.0
 const SLICE_COUNT: int = 46
+const BURST_POOL_SIZE: int = 14
 
 # 4 highway lane lateral offsets in meters (- = screen-left, + = screen-right)
 const LANE_OFFSETS_M: Array[float] = [-3.45, -1.15, 1.15, 3.45]
@@ -26,6 +25,7 @@ var route_theme: String = "malibu_coast"
 var leg_index: int = 0
 var bridge_mode: int = 0 # 0 = standard, 1 = Bixby Creek Bridge, 2 = Golden Gate Bridge
 var is_redwoods: bool = false
+var is_web_runtime: bool = false
 
 var world_env: WorldEnvironment = null
 var env: Environment = null
@@ -35,6 +35,7 @@ var sun_light: DirectionalLight3D = null
 var road_mesh_inst: MeshInstance3D = null
 var road_mesh: ArrayMesh = null
 var road_mat: ShaderMaterial = null
+var _built_mesh_sig: String = ""
 
 var backdrop_inst: MeshInstance3D = null
 var backdrop_mat: StandardMaterial3D = null
@@ -46,15 +47,26 @@ var gg_tower_z: Array[float] = [20.0, 56.0]
 
 var cutout_shader: Shader = null
 var beam_shader: Shader = null
+var ground_fx_shader: Shader = null
 var _z_samples: PackedFloat32Array = PackedFloat32Array()
 
-# Active 3D roadside scenery landmarks (dicts holding Node3D + MeshInstance3D + gameplay loot data)
+# Pre-warmed 3D particle burst pool (zero runtime shader/texture allocations!)
+var _burst_pool: Array[CPUParticles3D] = []
+var _burst_cursor: int = 0
+
+# Active 3D roadside scenery landmarks
 var landmarks: Array[Dictionary] = []
 var _next_prop_id: int = 1000
 
 func _ready() -> void:
+	is_web_runtime = OS.has_feature("web")
+	if is_web_runtime:
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		get_viewport().scaling_3d_scale = 0.85
+
 	cutout_shader = load("res://shaders/diorama_cutout.gdshader") as Shader
 	beam_shader = load("res://shaders/highway_fx_beam.gdshader") as Shader
+	ground_fx_shader = load("res://shaders/vehicle_ground_fx.gdshader") as Shader
 	_precompute_z_slices()
 	_setup_environment_and_sun()
 	_setup_horizon_backdrop()
@@ -63,12 +75,12 @@ func _ready() -> void:
 	props_root.name = "RoadsideProps3D"
 	add_child(props_root)
 	_setup_golden_gate_towers()
+	_setup_burst_particle_pool()
 
 func _precompute_z_slices() -> void:
 	_z_samples.resize(SLICE_COUNT + 1)
 	for i in range(SLICE_COUNT + 1):
 		var u: float = float(i) / float(SLICE_COUNT)
-		# Slightly denser slices near the station-wagon tailgate (Z = -2..25m) for buttery smooth curves & shadows
 		var eased: float = pow(u, 1.24)
 		_z_samples[i] = lerpf(Z_NEAR, Z_FAR, eased)
 
@@ -86,18 +98,14 @@ func _setup_environment_and_sun() -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.78
-	env.ambient_light_energy = 1.05
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#f4eee1")
+	env.ambient_light_energy = 0.48
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.glow_enabled = true
-	env.glow_intensity = 0.34
-	env.glow_bloom = 0.06
-	env.fog_enabled = true
-	env.fog_light_color = Color("#9ad6f5")
-	env.fog_density = 0.0055
-	env.fog_sky_affect = 0.15
+	# Disable full-screen glow & milky close-range fog so KND ink lines stay razor-sharp & pitch-black!
+	env.glow_enabled = false
+	env.fog_enabled = false
 
 	world_env = WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
@@ -106,13 +114,12 @@ func _setup_environment_and_sun() -> void:
 
 	sun_light = DirectionalLight3D.new()
 	sun_light.name = "CaliforniaSun3D"
-	# Shines from upper-front-left down onto the rear-facing highway so cutouts are warmly lit
-	# and cast crisp 3D vehicle & helicopter shadows onto the asphalt right beneath/behind them!
-	sun_light.rotation_degrees = Vector3(-52.0, 156.0, 0.0)
+	sun_light.rotation_degrees = Vector3(-54.0, 154.0, 0.0)
 	sun_light.light_color = Color("#fff5e0")
-	sun_light.light_energy = 1.28
-	sun_light.shadow_enabled = true
-	sun_light.directional_shadow_max_distance = 68.0
+	sun_light.light_energy = 1.02
+	sun_light.shadow_enabled = not is_web_runtime
+	sun_light.directional_shadow_max_distance = 46.0
+	sun_light.shadow_opacity = 0.72
 	sun_light.shadow_bias = 0.04
 	sun_light.shadow_normal_bias = 1.4
 	add_child(sun_light)
@@ -122,7 +129,6 @@ func _setup_horizon_backdrop() -> void:
 	backdrop_inst.name = "CaliforniaPaintedPanorama"
 	backdrop_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	# Wide panoramic quad facing -Z (toward the rear-facing Camera3D at Z=0)
 	var q := QuadMesh.new()
 	q.size = Vector2(215.0, 106.0)
 	backdrop_inst.mesh = q
@@ -142,13 +148,16 @@ func _setup_road_mesh() -> void:
 	road_mesh_inst.name = "WindingHighwayRibbon3D"
 	road_mesh_inst.mesh = road_mesh
 	road_mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Wide custom AABB so GPU vertex curving/hills never get frustum-culled!
+	road_mesh_inst.custom_aabb = AABB(Vector3(-85.0, -30.0, -6.0), Vector3(170.0, 60.0, 105.0))
 
 	var sh := load("res://shaders/highway_road.gdshader") as Shader
 	road_mat = ShaderMaterial.new()
 	road_mat.shader = sh
+	road_mat.set_shader_parameter(&"z_far", Z_FAR)
 	road_mesh_inst.material_override = road_mat
 	add_child(road_mesh_inst)
-	_rebuild_road_mesh()
+	_ensure_static_road_mesh_built()
 
 func _setup_golden_gate_towers() -> void:
 	var tex: Texture2D = PropSpriteLoader.get_highway_tex("hwy_goldengate_tower")
@@ -171,34 +180,62 @@ func _setup_golden_gate_towers() -> void:
 		var mat := ShaderMaterial.new()
 		mat.shader = cutout_shader
 		mat.set_shader_parameter(&"albedo_tex", tex)
-		mat.set_shader_parameter(&"alpha_cutoff", 0.42)
-		mat.set_shader_parameter(&"ambient_boost", 0.34)
+		mat.set_shader_parameter(&"alpha_cutoff", 0.46)
+		mat.set_shader_parameter(&"ambient_boost", 0.56)
 		mi.material_override = mat
 		mi.visible = false
 		props_root.add_child(mi)
 		gg_towers.append(mi)
 
+func _setup_burst_particle_pool() -> void:
+	for i in range(BURST_POOL_SIZE):
+		var p := CPUParticles3D.new()
+		p.name = "PooledBurst3D_%d" % i
+		p.emitting = false
+		p.one_shot = true
+		p.explosiveness = 0.94
+		p.amount = 14
+		p.lifetime = 0.40
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.direction = Vector3(0.0, 0.85, 0.40)
+		p.spread = 82.0
+		p.scale_amount_min = 0.55
+		p.scale_amount_max = 1.10
+
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.22, 0.22)
+		var sm := StandardMaterial3D.new()
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		sm.vertex_color_use_as_albedo = true
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		qm.material = sm
+		p.mesh = qm
+
+		var grad := Gradient.new()
+		grad.set_color(0, Color.WHITE)
+		grad.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+		p.color_ramp = grad
+
+		add_child(p)
+		_burst_pool.append(p)
+
 # ---- COORDINATE & CURVE HELPERS ----
-# Note: Camera3D sits at Z=0 looking toward +Z with +Y up.
-# Therefore screen-right (+lat) maps to world -X: world_pos = Vector3(-lat, y, z).
 
 func get_road_lat(z: float) -> float:
 	var d_norm: float = clampf(maxf(0.0, z) / Z_FAR, 0.0, 1.2)
-	# Smooth S-bend profile: anchored at 0 right behind the tailgate (Z=0..2m), sweeping smoothly into the distance
 	var main_bend: float = road_curve * pow(d_norm, 1.78) * 19.5
 	var s_ripple: float = sin(d_norm * PI * 1.35 + road_scroll_m * 0.018) * road_curve * d_norm * 2.2
 	return main_bend + s_ripple
 
 func get_road_y(z: float) -> float:
 	var d_norm: float = clampf(maxf(0.0, z) / Z_FAR, 0.0, 1.2)
-	# Road_hill positive = valley dip (distant road rises), negative = cresting hill!
 	var arch: float = sin(d_norm * PI * 0.95) * (-road_hill * 0.22) + pow(d_norm, 1.65) * (-road_hill * 0.16)
 	return arch
 
 func get_road_yaw(z: float) -> float:
 	var lat0: float = get_road_lat(z - 0.8)
 	var lat1: float = get_road_lat(z + 0.8)
-	# World X = -lat
 	var dx: float = (-lat1) - (-lat0)
 	return atan2(dx, 1.6)
 
@@ -215,6 +252,7 @@ func apply_theme(theme_name: String, p_leg_index: int, p_bridge_mode: int, p_is_
 
 	var theme_id: int = 0
 	var bg_key: String = "bg_coast"
+	var horizon_col := Color("#9ee0fa")
 
 	if p_is_redwoods:
 		theme_id = 4
@@ -222,72 +260,67 @@ func apply_theme(theme_name: String, p_leg_index: int, p_bridge_mode: int, p_is_
 		sky_mat.sky_top_color = Color("#8f4f34")
 		sky_mat.sky_horizon_color = Color("#e3955c")
 		sky_mat.ground_horizon_color = Color("#6e4c33")
-		env.fog_light_color = Color("#c98353")
-		env.fog_density = 0.0082
+		horizon_col = Color("#d98b55")
 		sun_light.light_color = Color("#ffd9a6")
-		sun_light.light_energy = 1.18
+		sun_light.light_energy = 0.98
 	elif p_bridge_mode == 2:
-		# Golden Gate Bridge & SF Bay Marine Fog
 		theme_id = 0
 		bg_key = "bg_coast"
 		sky_mat.sky_top_color = Color("#5f8fb0")
 		sky_mat.sky_horizon_color = Color("#c8dae6")
 		sky_mat.ground_horizon_color = Color("#8daab8")
-		env.fog_light_color = Color("#bfd4e0")
-		env.fog_density = 0.0088
+		horizon_col = Color("#bfd4e0")
 		sun_light.light_color = Color("#fff0db")
-		sun_light.light_energy = 1.22
+		sun_light.light_energy = 1.00
 	elif theme_name == "mojave_canyon":
 		theme_id = 1
 		bg_key = "bg_desert"
 		sky_mat.sky_top_color = Color("#2e8be0")
 		sky_mat.sky_horizon_color = Color("#f5cfa0")
 		sky_mat.ground_horizon_color = Color("#d69a5c")
-		env.fog_light_color = Color("#ebd0a7")
-		env.fog_density = 0.0052
+		horizon_col = Color("#ebd0a7")
 		sun_light.light_color = Color("#fff1d0")
-		sun_light.light_energy = 1.38
+		sun_light.light_energy = 1.06
 	elif theme_name == "big_sur_bixby":
 		theme_id = 2
 		bg_key = "bg_coast"
 		sky_mat.sky_top_color = Color("#247cc9")
 		sky_mat.sky_horizon_color = Color("#9fd8f2")
 		sky_mat.ground_horizon_color = Color("#6fb2cc")
-		env.fog_light_color = Color("#a8dcf0")
-		env.fog_density = 0.0062
+		horizon_col = Color("#a8dcf0")
 		sun_light.light_color = Color("#fff7e6")
-		sun_light.light_energy = 1.30
+		sun_light.light_energy = 1.02
 	elif theme_name == "santa_cruz":
 		theme_id = 3
 		bg_key = "bg_coast"
 		sky_mat.sky_top_color = Color("#3092e6")
 		sky_mat.sky_horizon_color = Color("#aee2fa")
 		sky_mat.ground_horizon_color = Color("#c4b678")
-		env.fog_light_color = Color("#b5e3f7")
-		env.fog_density = 0.0050
+		horizon_col = Color("#b5e3f7")
 		sun_light.light_color = Color("#fff6e0")
-		sun_light.light_energy = 1.32
+		sun_light.light_energy = 1.04
 	else:
-		# Malibu Sunny Coast
 		theme_id = 0
 		bg_key = "bg_coast"
 		sky_mat.sky_top_color = Color("#2d90e8")
 		sky_mat.sky_horizon_color = Color("#9ee0fa")
 		sky_mat.ground_horizon_color = Color("#7ecbe6")
-		env.fog_light_color = Color("#a4e2fa")
-		env.fog_density = 0.0048
+		horizon_col = Color("#a4e2fa")
 		sun_light.light_color = Color("#fff7e3")
-		sun_light.light_energy = 1.34
+		sun_light.light_energy = 1.04
 
 	if road_mat != null:
 		road_mat.set_shader_parameter(&"theme_id", theme_id)
 		road_mat.set_shader_parameter(&"bridge_mode", p_bridge_mode)
+		road_mat.set_shader_parameter(&"horizon_color", horizon_col)
 
 	if bg_key != _current_bg_key:
 		_current_bg_key = bg_key
 		var bg_tex: Texture2D = PropSpriteLoader.get_highway_tex(bg_key)
 		if bg_tex != null and backdrop_mat != null:
 			backdrop_mat.albedo_texture = bg_tex
+
+	_ensure_static_road_mesh_built()
 
 func update_world(dt: float, p_curve: float, p_hill: float, p_speed_mps: float, lean_x: float) -> void:
 	road_curve = p_curve
@@ -296,25 +329,26 @@ func update_world(dt: float, p_curve: float, p_hill: float, p_speed_mps: float, 
 
 	if road_mat != null:
 		road_mat.set_shader_parameter(&"road_scroll_m", road_scroll_m)
+		road_mat.set_shader_parameter(&"road_curve", road_curve)
+		road_mat.set_shader_parameter(&"road_hill", road_hill)
 
-	# Parallax-pan the far hand-painted California gouache horizon smoothly with road curve & hill!
 	if backdrop_inst != null:
 		var pan_lat: float = road_curve * 12.5 - lean_x * 0.45
 		var far_road_y: float = get_road_y(Z_FAR)
 		backdrop_inst.position = Vector3(-pan_lat, 5.5 + far_road_y * 0.55, 91.5)
 
-	_rebuild_road_mesh()
 	_tick_golden_gate_towers(dt, p_speed_mps)
 	_tick_landmarks(dt, p_speed_mps)
 
-func _rebuild_road_mesh() -> void:
+func _ensure_static_road_mesh_built() -> void:
 	if road_mesh == null:
 		return
+	var sig: String = "%s_%d" % [route_theme, bridge_mode]
+	if sig == _built_mesh_sig:
+		return
+	_built_mesh_sig = sig
 	road_mesh.clear_surfaces()
 
-	# 7 cross-section points per Z slice:
-	# [0] Far-left biome, [1] Left shoulder outer, [2] Left asphalt edge, [3] Road crown center,
-	# [4] Right asphalt edge, [5] Right shoulder outer, [6] Far-right biome
 	var cols: int = 7
 	var row_count: int = SLICE_COUNT + 1
 
@@ -327,7 +361,7 @@ func _rebuild_road_mesh() -> void:
 	var has_right_rail: bool = (bridge_mode > 0)
 	var rail_h: float = 0.96 if bridge_mode == 2 else (0.86 if bridge_mode == 1 else 0.58)
 	var rail_col := Color("#e04f26") if bridge_mode == 2 else Color("#f2eee4")
-	rail_col.a = 0.0 # Signals highway_road.gdshader vertex() that this is raised guardrail geometry!
+	rail_col.a = 0.0
 
 	var ground_col := Color(1.0, 1.0, 1.0, 1.0)
 
@@ -352,11 +386,9 @@ func _rebuild_road_mesh() -> void:
 
 	for r in range(row_count):
 		var z: float = _z_samples[r]
-		var center_lat: float = get_road_lat(z)
-		var base_y: float = get_road_y(z)
 		for c in range(cols):
-			var wx: float = -(center_lat + lat_profile[c])
-			var wy: float = base_y + y_profile[c]
+			var wx: float = -lat_profile[c]
+			var wy: float = y_profile[c]
 			verts.append(Vector3(wx, wy, z))
 			norms.append(Vector3.UP)
 			uvs.append(Vector2(u_profile[c], z))
@@ -377,7 +409,6 @@ func _rebuild_road_mesh() -> void:
 			indices.append(i11)
 			indices.append(i01)
 
-	# Raised 3D Bridge Balustrades & Coastal Cliff Guardrails
 	if has_left_rail:
 		_append_guardrail_strip(verts, norms, uvs, colors, indices, -SHOULDER_HALF_WIDTH + 0.12, rail_h, rail_col, 1.0)
 	if has_right_rail:
@@ -409,15 +440,12 @@ func _append_guardrail_strip(
 
 	for r in range(row_count):
 		var z: float = _z_samples[r]
-		var wx: float = -(get_road_lat(z) + lat_off)
-		var wy: float = get_road_y(z)
-		# Bottom vertex
-		verts.append(Vector3(wx, wy - 0.05, z))
+		var wx: float = -lat_off
+		verts.append(Vector3(wx, -0.05, z))
 		norms.append(nrm)
 		uvs.append(Vector2(0.0, z))
 		colors.append(rail_col)
-		# Top cap vertex
-		verts.append(Vector3(wx, wy + height_m, z))
+		verts.append(Vector3(wx, height_m, z))
 		norms.append(nrm)
 		uvs.append(Vector2(1.0, z))
 		colors.append(rail_col)
@@ -448,7 +476,7 @@ func _tick_golden_gate_towers(dt: float, speed_mps: float) -> void:
 		mi.position = get_road_point(tz, 0.0, -0.35)
 		mi.rotation.y = PI + get_road_yaw(tz)
 
-# ---- 3D ROADSIDE LANDMARKS (CASTING REAL 3D SHADOWS + SHOOTABLE LOOT!) ----
+# ---- 3D ROADSIDE LANDMARKS ----
 
 func clear_landmarks() -> void:
 	for lm in landmarks:
@@ -480,19 +508,34 @@ func spawn_landmark(
 	props_root.add_child(holder)
 	holder.position = get_road_point(start_z, lat_offset_m, 0.0)
 
+	# Grounded asphalt/terrain contact shadow pad beneath every roadside stand & giant redwood!
+	if ground_fx_shader != null:
+		var sh_mi := MeshInstance3D.new()
+		var sq := PlaneMesh.new()
+		sq.size = Vector2(w_m * 1.05, maxf(1.6, w_m * 0.55))
+		sh_mi.mesh = sq
+		sh_mi.position = Vector3(0.0, 0.04, 0.15)
+		sh_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var smat := ShaderMaterial.new()
+		smat.shader = ground_fx_shader
+		smat.set_shader_parameter(&"effect_mode", 0)
+		smat.set_shader_parameter(&"tint_color", Color(0.04, 0.03, 0.03, 0.72))
+		sh_mi.material_override = smat
+		holder.add_child(sh_mi)
+
 	var mi := MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(w_m, height_m)
 	q.center_offset = Vector3(0.0, height_m * 0.48, 0.0)
 	mi.mesh = q
 	mi.rotation.y = PI
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if is_web_runtime else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 	var mat := ShaderMaterial.new()
 	mat.shader = cutout_shader
 	mat.set_shader_parameter(&"albedo_tex", tex)
-	mat.set_shader_parameter(&"alpha_cutoff", 0.42)
-	mat.set_shader_parameter(&"ambient_boost", 0.34)
+	mat.set_shader_parameter(&"alpha_cutoff", 0.46)
+	mat.set_shader_parameter(&"ambient_boost", 0.56)
 	mat.set_shader_parameter(&"wind_sway", 0.08 if stype == "redwood_giant" else 0.0)
 	mi.material_override = mat
 	holder.add_child(mi)
@@ -514,7 +557,6 @@ func spawn_landmark(
 		"cash": cash_drop,
 		"hit_flash": 0.0,
 		"ambient": ambient,
-		# Backwards-compat fields
 		"lane_x": lat_offset_m / ROAD_HALF_WIDTH,
 		"depth": clampf(1.0 - start_z / Z_FAR, 0.02, 1.0)
 	}
@@ -525,7 +567,6 @@ func spawn_landmark(
 func _tick_landmarks(dt: float, speed_mps: float) -> void:
 	for i in range(landmarks.size() - 1, -1, -1):
 		var lm: Dictionary = landmarks[i]
-		# Stationary roadside props recede down +Z away from Dad's speeding station wagon!
 		var z_now: float = float(lm["z"]) + speed_mps * dt * 0.90
 		lm["z"] = z_now
 		lm["depth"] = clampf(1.0 - z_now / Z_FAR, 0.02, 1.0)
@@ -551,60 +592,39 @@ func remove_landmark(lm: Dictionary) -> void:
 		holder.queue_free()
 	landmarks.erase(lm)
 
-# ---- ONE-SHOT 3D GPU PARTICLE BURST HELPER (SPARKS, SODA FOAM, SMOKE, WATER, FIREWORKS) ----
+# ---- ZERO-ALLOCATION POOLED 3D PARTICLE BURST HELPER ----
 
 func spawn_burst_particles_3d(
 	world_pos: Vector3,
 	base_color: Color,
-	amount_count: int = 16,
+	amount_count: int = 14,
 	speed_min: float = 3.5,
 	speed_max: float = 10.5,
-	lifetime_sec: float = 0.45,
-	quad_size: float = 0.24,
+	lifetime_sec: float = 0.42,
+	quad_size: float = 0.22,
 	gravity_y: float = -14.0,
-	additive: bool = false
+	_additive: bool = false
 ) -> void:
-	var p := GPUParticles3D.new()
-	p.one_shot = true
-	p.explosiveness = 0.94
-	p.amount = maxi(4, amount_count)
+	if _burst_pool.is_empty():
+		return
+	var p: CPUParticles3D = _burst_pool[_burst_cursor]
+	_burst_cursor = (_burst_cursor + 1) % _burst_pool.size()
+
+	p.emitting = false
+	p.amount = clampi(amount_count if not is_web_runtime else mini(8, amount_count), 4, 24)
 	p.lifetime = lifetime_sec
-	p.visibility_aabb = AABB(Vector3(-12, -12, -12), Vector3(24, 24, 24))
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.initial_velocity_min = speed_min
+	p.initial_velocity_max = speed_max
+	p.gravity = Vector3(0.0, gravity_y, 6.0)
+	var qm: QuadMesh = p.mesh as QuadMesh
+	if qm != null:
+		qm.size = Vector2(quad_size, quad_size)
+	if p.color_ramp != null:
+		p.color_ramp.set_color(0, base_color)
+		p.color_ramp.set_color(1, Color(base_color.r, base_color.g, base_color.b, 0.0))
 
-	var pm := ParticleProcessMaterial.new()
-	pm.direction = Vector3(0.0, 0.65, -0.35)
-	pm.spread = 155.0
-	pm.initial_velocity_min = speed_min
-	pm.initial_velocity_max = speed_max
-	pm.gravity = Vector3(0.0, gravity_y, 6.0)
-	pm.scale_min = 0.65
-	pm.scale_max = 1.35
-
-	var grad := Gradient.new()
-	grad.set_color(0, base_color)
-	grad.set_color(1, Color(base_color.r, base_color.g, base_color.b, 0.0))
-	var grad_tex := GradientTexture1D.new()
-	grad_tex.gradient = grad
-	pm.color_ramp = grad_tex
-	p.process_material = pm
-
-	var qm := QuadMesh.new()
-	qm.size = Vector2(quad_size, quad_size)
-	var sm := StandardMaterial3D.new()
-	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	sm.vertex_color_use_as_albedo = true
-	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	if additive:
-		sm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	qm.material = sm
-	p.draw_pass_1 = qm
-
-	add_child(p)
 	p.global_position = world_pos
-	p.emitting = true
-	p.finished.connect(p.queue_free)
+	p.restart()
 
 func spawn_comic_explosion_billboard(world_pos: Vector3, scale_m: float = 2.4, tint: Color = Color.WHITE, duration: float = 0.34) -> void:
 	var tex: Texture2D = PropSpriteLoader.get_highway_tex("fx_comic_explosion")
@@ -623,8 +643,8 @@ func spawn_comic_explosion_billboard(world_pos: Vector3, scale_m: float = 2.4, t
 	mat.shader = cutout_shader
 	mat.set_shader_parameter(&"albedo_tex", tex)
 	mat.set_shader_parameter(&"tint_color", tint)
-	mat.set_shader_parameter(&"ambient_boost", 0.85)
-	mat.set_shader_parameter(&"alpha_cutoff", 0.35)
+	mat.set_shader_parameter(&"ambient_boost", 0.72)
+	mat.set_shader_parameter(&"alpha_cutoff", 0.40)
 	mi.material_override = mat
 
 	add_child(mi)

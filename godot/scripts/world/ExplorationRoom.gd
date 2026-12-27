@@ -159,6 +159,11 @@ func stage_to_world3d(pt: Vector2, y_lift: float = 0.0) -> Vector3:
 # ---- 1. 3D ENVIRONMENT, SKY, DIRECTIONAL SHADOWS & ATMOSPHERIC PARTICLES ----
 
 func _build_3d_environment_and_lights() -> void:
+	var is_web: bool = OS.has_feature("web")
+	if is_web:
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		get_viewport().scaling_3d_scale = 0.85
+
 	var sky_mat := ProceduralSkyMaterial.new()
 	if is_outdoor:
 		if stage_bg_key == "redwood_outpost":
@@ -184,16 +189,17 @@ func _build_3d_environment_and_lights() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.50
+	if is_web:
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color("#f0e8d8")
+	else:
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.ambient_light_sky_contribution = 0.50
 	env.ambient_light_energy = 0.34
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.glow_enabled = false
 	env.adjustment_enabled = false
-	env.fog_enabled = is_outdoor
-	if is_outdoor:
-		env.fog_light_color = Color("#cdeeff") if stage_bg_key != "redwood_outpost" else Color("#b8d8be")
-		env.fog_density = 0.0028
+	env.fog_enabled = false
 
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -203,7 +209,7 @@ func _build_3d_environment_and_lights() -> void:
 	sun.rotation_degrees = sun_angles_deg
 	sun.light_color = sun_color
 	sun.light_energy = sun_energy
-	sun.shadow_enabled = true
+	sun.shadow_enabled = not is_web
 	sun.directional_shadow_max_distance = 32.0
 	sun.shadow_opacity = 0.74
 	add_child(sun)
@@ -224,22 +230,21 @@ func _build_3d_environment_and_lights() -> void:
 		_add_omni_light(Vector3(-0.8, 2.8, -0.2), Color("#fff4cc"), 1.10, 7.5) # Surf-Gas canopy light
 
 	# 3D Floating Sunbeam Dust Motes / Coastal Sea-Mist / Redwood Forest Pollen!
-	var motes := GPUParticles3D.new()
+	var motes := CPUParticles3D.new()
 	motes.position = Vector3(0.0, 2.2, 0.4)
-	motes.amount = 34
+	motes.amount = 18 if is_web else 32
 	motes.lifetime = 4.5
 	motes.preprocess = 2.0
-	var pmat := ParticleProcessMaterial.new()
-	pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pmat.emission_box_extents = Vector3(9.5, 2.2, 2.6)
-	pmat.direction = Vector3(0.3, 0.15, 0.1)
-	pmat.spread = 90.0
-	pmat.initial_velocity_min = 0.08
-	pmat.initial_velocity_max = 0.24
-	pmat.gravity = Vector3(0.0, 0.02, 0.0)
-	pmat.scale_min = 0.035
-	pmat.scale_max = 0.075
-	motes.process_material = pmat
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	motes.emission_box_extents = Vector3(9.5, 2.2, 2.6)
+	motes.direction = Vector3(0.3, 0.15, 0.1)
+	motes.spread = 90.0
+	motes.initial_velocity_min = 0.08
+	motes.initial_velocity_max = 0.24
+	motes.gravity = Vector3(0.0, 0.02, 0.0)
+	motes.scale_amount_min = 0.55
+	motes.scale_amount_max = 1.15
 	var qm := QuadMesh.new()
 	qm.size = Vector2(0.07, 0.07)
 	var sm := StandardMaterial3D.new()
@@ -248,7 +253,7 @@ func _build_3d_environment_and_lights() -> void:
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sm.albedo_color = Color(1.0, 0.96, 0.80, 0.42) if stage_bg_key != "bixby_overlook" else Color(0.88, 0.97, 1.0, 0.44)
 	qm.material = sm
-	motes.draw_pass_1 = qm
+	motes.mesh = qm
 	add_child(motes)
 
 func _add_omni_light(pos: Vector3, col: Color, energy: float, rng: float) -> void:
