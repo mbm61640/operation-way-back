@@ -15,6 +15,7 @@ config/icon="res://icon.svg"
 GameState="*res://scripts/autoload/GameState.gd"
 AudioSynth="*res://scripts/autoload/AudioSynth.gd"
 MusicEngine="*res://scripts/autoload/MusicEngine.gd"
+Juice="*res://scripts/autoload/Juice.gd"
 SceneManager="*res://scripts/autoload/SceneManager.gd"
 
 [display]
@@ -23,6 +24,10 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/godot_mcp/plugin.cfg")
 
 [input]
 
@@ -55,4 +60,5 @@ ui_cancel_custom={
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=1
 environment/defaults/default_clear_color=Color(0.094, 0.071, 0.055, 1)

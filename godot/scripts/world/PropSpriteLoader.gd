@@ -84,6 +84,14 @@ static func get_highway_tex(tex_key: String) -> Texture2D:
 		return png
 	return get_tex("res://assets/highway/%s.jpg" % tex_key)
 
+static func get_diorama_prop(prop_key: String) -> Texture2D:
+	if prop_key == "":
+		return null
+	var png := get_tex("res://assets/diorama_props/%s.png" % prop_key)
+	if png != null:
+		return png
+	return get_side_sprite(prop_key)
+
 static func _clean_trapped_chroma(img: Image, strict_pink_safe: bool = false) -> void:
 	if img.get_format() != Image.FORMAT_RGBA8:
 		img.convert(Image.FORMAT_RGBA8)

@@ -5,7 +5,7 @@ extends Node2D
 # zoomed-in Camera2D, modular 4-way animated puppet rigs, and pit-stop travel!
 
 func _ready() -> void:
-	var world_root := Node2D.new()
+	var world_root := Node.new()
 	world_root.name = "WorldRoot"
 	add_child(world_root)
 
@@ -15,12 +15,92 @@ func _ready() -> void:
 
 	SceneManager.setup(world_root)
 	SceneManager.goto_room("kid_bedroom", "default", true)
-	GameState.toast_requested.emit("EXPLORE YOUR ROOM, KITCHEN & BACKYARD!", Color("#ffd23f"))
 
-	if "--smoke-capture" in OS.get_cmdline_user_args():
+	var uargs := OS.get_cmdline_user_args()
+	if "--smoke-capture" in uargs:
 		_run_smoke_capture()
-	elif "--action-test" in OS.get_cmdline_user_args():
+	elif "--action-test" in uargs:
 		_run_action_test()
+	elif "--movie-explore" in uargs:
+		_run_movie_explore()
+	elif "--movie-combat" in uargs:
+		_run_movie_combat()
+
+func _sim_action(action_name: String, pressed: bool) -> void:
+	if pressed:
+		Input.action_press(action_name)
+	else:
+		Input.action_release(action_name)
+
+func _run_movie_explore() -> void:
+	# 1. 3D Bedroom Diorama: Walk left toward 3D Toy Chest, rummage & collect bouncing RigidBody3D loot!
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_sim_action("move_left", true)
+	for _i in range(42):
+		await get_tree().physics_frame
+	_sim_action("move_left", false)
+	for _i in range(4):
+		await get_tree().physics_frame
+	var h1 = SceneManager._current_room.get("hero") if SceneManager._current_room != null else null
+	if h1 != null and h1.get("nearest_interactable") != null:
+		h1.rig.trigger_pickup_bounce()
+		h1.nearest_interactable.trigger_interact(h1)
+	else:
+		for node in get_tree().get_nodes_in_group("interactables"):
+			if node.get("prop_id") == "bed_toy_chest" and node.has_method("trigger_interact"):
+				node.trigger_interact(h1)
+				break
+	# Walk slightly right & forward in 3D Z-depth as physics tokens bounce and magnetize into backpack!
+	_sim_action("move_right", true)
+	_sim_action("move_down", true)
+	for _i in range(40):
+		await get_tree().physics_frame
+	_sim_action("move_right", false)
+	_sim_action("move_down", false)
+	for _i in range(18):
+		await get_tree().physics_frame
+
+	# 2. 3D Suburban Yard & Driveway Diorama: Walk right behind foreground Picket Fence & Tire Swing up to Rival Sedan, sabotage its tire center-screen, then walk to Dad & Wagon!
+	SceneManager.goto_room("home_yard", "from_back_door", true)
+	for _i in range(4):
+		await get_tree().physics_frame
+	_sim_action("move_right", true)
+	_sim_action("move_down", true)
+	for _i in range(42):
+		await get_tree().physics_frame
+	_sim_action("move_right", false)
+	_sim_action("move_down", false)
+	var h2 = SceneManager._current_room.get("hero") if SceneManager._current_room != null else null
+	for node in get_tree().get_nodes_in_group("interactables"):
+		if node.get("prop_kind") == "sabotage_vehicle" and node.has_method("trigger_interact"):
+			if h2 != null and h2.get("rig") != null:
+				h2.rig.trigger_pickup_bounce()
+			node.trigger_interact(h2)
+			break
+	for _i in range(30):
+		await get_tree().physics_frame
+	_sim_action("move_right", true)
+	for _i in range(72):
+		await get_tree().physics_frame
+	_sim_action("move_right", false)
+
+func _run_movie_combat() -> void:
+	GameState.unlock_leg_rewards(0)
+	GameState.unlock_leg_rewards(1)
+	GameState.finger_level = 2
+	GameState.grant_relic("pog_slammer")
+	GameState.crafted_weapon = GameState.assemble_weapon("tube_cannon", "mentos_fizz", "scope_tube")
+	GameState.secondary_weapon = GameState.assemble_weapon("tp_sniper", "jawbreaker_slug", "walkman_amp")
+	GameState.next_leg_sabotage = {"blown_tire": true, "jammed_turret": true, "target_label": "BIG SUR RIVAL"}
+	GameState.current_leg_index = 1
+	GameState.selected_route_branch = "A"
+	SceneManager.goto_room("highway_leg", "default", true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if SceneManager._current_room != null:
+		SceneManager._current_room.set("active_slot", 1)
+		SceneManager._current_room.set("autopilot_demo", true)
 
 func _run_smoke_capture() -> void:
 	var out_dir := "C:/Users/mattb/.gemini/antigravity/brain/317a7a6a-79fc-4016-a153-37ad298cf501/scratch"

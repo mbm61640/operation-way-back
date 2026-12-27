@@ -1,145 +1,110 @@
 class_name KidHero
-extends CharacterBody2D
+extends CharacterBody3D
 
-# 2.5D Belt-Scroller Player Controller (Stick of Truth / Night in the Woods / KND TV Camera!)
-# - Free panoramic Left/Right movement + shallow Up/Down 2.5D floor depth movement
-# - Smooth Y-depth perspective scaling (0.88 at back wall -> 1.08 at foreground!)
-# - Room ambient lighting tint support (`set_light_tint`) + `lucky_skate_wheel` 1.18x relic boost
-# - Tactile footstep foley & dust puffs synced 1:1 with every PI half-cycle sneaker slap of `rig.walk_phase`!
+# True 3D Diorama Belt-Scroller Player Controller (Godot 4.8 CharacterBody3D!)
+# - Smooth X/Z movement across a lit 3D diorama floor with real capsule collision around furniture & cars
+# - Casts real-time 3D directional silhouette shadows via KidRig's cutout quad
+# - Drives smooth 3D theatrical camera with lookahead, subtle orbit parallax, and trauma shake!
+# - Maintains backwards-compatible 2D stage `position_2d` helpers for seamless stage queries.
 
-const MOVE_SPEED_X: float = 305.0
-const MOVE_SPEED_Y: float = 205.0
-const ACCEL: float = 2300.0
-const FRICTION: float = 2400.0
-const INTERACT_RADIUS: float = 94.0
+const MOVE_SPEED_X: float = 4.15 # meters/sec
+const MOVE_SPEED_Z: float = 2.95 # meters/sec
+const ACCEL: float = 28.0
+const FRICTION: float = 30.0
+const INTERACT_RADIUS_3D: float = 1.48
 
 var rig: KidRig
-var cam: Camera2D
-var dust_particles: CPUParticles2D
+var dust_particles: GPUParticles3D
 var floor_surface: String = "wood"
 var light_tint: Color = Color.WHITE
-var _step_timer: float = 0.0
 var _last_step_half_cycle: int = -999999
-var _dust_burst_timer: float = 0.0
 var nearest_interactable: Node = null
 
 var stage_width: float = 1440.0
 var stage_height: float = 766.0
 var actor_scale: float = 1.0
-var floor_min_x: float = 80.0
-var floor_max_x: float = 1360.0
-var floor_min_y: float = 525.0
-var floor_max_y: float = 715.0
+var floor_min_x_3d: float = -7.5
+var floor_max_x_3d: float = 7.5
+var floor_min_z_3d: float = -1.95
+var floor_max_z_3d: float = 2.35
 
 func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1
-	modulate = light_tint
 
-	# Compact foot collider at y = 0 so floor props & NPCs glide smoothly around feet!
-	var col: CollisionShape2D = CollisionShape2D.new()
-	var shape: CircleShape2D = CircleShape2D.new()
-	shape.radius = 13.0
-	col.shape = shape
-	col.position = Vector2(0, -3)
+	var col := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.24
+	cap.height = 1.20
+	col.shape = cap
+	col.position = Vector3(0.0, 0.60, 0.0)
 	add_child(col)
 
-	# Cartoon footstep dust puffs synced to sneaker strikes
-	dust_particles = CPUParticles2D.new()
-	dust_particles.position = Vector2(0, 2)
+	# 3D Footstep Dust Puffs
+	dust_particles = GPUParticles3D.new()
+	dust_particles.position = Vector3(0.0, 0.06, 0.0)
 	dust_particles.emitting = false
-	dust_particles.amount = 14
-	dust_particles.lifetime = 0.30
-	dust_particles.one_shot = false
-	dust_particles.explosiveness = 0.45
-	dust_particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
-	dust_particles.emission_sphere_radius = 7.0
-	dust_particles.direction = Vector2(0, -1)
-	dust_particles.spread = 76.0
-	dust_particles.gravity = Vector2(0, 28)
-	dust_particles.initial_velocity_min = 22.0
-	dust_particles.initial_velocity_max = 48.0
-	dust_particles.scale_amount_min = 4.2
-	dust_particles.scale_amount_max = 7.8
-	dust_particles.color = Color(0.96, 0.91, 0.80, 0.74)
+	dust_particles.one_shot = true
+	dust_particles.explosiveness = 0.88
+	dust_particles.amount = 8
+	dust_particles.lifetime = 0.28
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = Vector3(0.0, 1.0, 0.0)
+	pmat.spread = 65.0
+	pmat.initial_velocity_min = 0.45
+	pmat.initial_velocity_max = 1.15
+	pmat.gravity = Vector3(0.0, -2.2, 0.0)
+	pmat.scale_min = 0.07
+	pmat.scale_max = 0.14
+	pmat.color = Color(0.95, 0.90, 0.78, 0.72)
+	dust_particles.process_material = pmat
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.14, 0.14)
+	var smat := StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	smat.vertex_color_use_as_albedo = true
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.albedo_color = Color(0.96, 0.91, 0.80, 0.68)
+	qm.material = smat
+	dust_particles.draw_pass_1 = qm
 	add_child(dust_particles)
 
-	# Side-3/4 Articulated Cel-Shaded KND Puppet Rig
 	rig = KidRig.new()
 	add_child(rig)
-
-	# Native 720p Panoramic Side-Scroller Camera2D!
-	cam = Camera2D.new()
-	cam.zoom = Vector2(1.0, 1.0)
-	cam.limit_left = 0
-	cam.limit_top = 0
-	cam.limit_right = int(stage_width)
-	cam.limit_bottom = int(stage_height)
-	cam.position_smoothing_enabled = true
-	cam.position_smoothing_speed = 7.5
-	cam.drag_horizontal_enabled = true
-	cam.drag_vertical_enabled = true
-	cam.drag_left_margin = 0.07
-	cam.drag_right_margin = 0.07
-	cam.drag_top_margin = 0.10
-	cam.drag_bottom_margin = 0.10
-	add_child(cam)
-	cam.make_current()
-	_apply_depth_scale()
+	rig.set_light_tint(light_tint)
 
 func set_light_tint(c: Color) -> void:
 	light_tint = c
-	modulate = c
+	if rig != null:
+		rig.set_light_tint(c)
 
-func configure_stage(p_stage_width: float, p_min_x: float, p_max_x: float, p_min_y: float, p_max_y: float, p_stage_height: float = 766.0, p_actor_scale: float = 1.0) -> void:
-	stage_width = maxf(1280.0, p_stage_width)
-	stage_height = maxf(720.0, p_stage_height)
+func configure_bounds_3d(min_x: float, max_x: float, min_z: float, max_z: float, p_actor_scale: float = 1.0) -> void:
+	floor_min_x_3d = min_x
+	floor_max_x_3d = max_x
+	floor_min_z_3d = min_z
+	floor_max_z_3d = max_z
 	actor_scale = p_actor_scale
-	floor_min_x = p_min_x
-	floor_max_x = p_max_x
-	floor_min_y = p_min_y
-	floor_max_y = p_max_y
-	position.x = clampf(position.x, floor_min_x, floor_max_x)
-	position.y = clampf(position.y, floor_min_y, floor_max_y)
-	_apply_depth_scale()
-	if cam != null:
-		cam.zoom = Vector2(1.0, 1.0)
-		cam.limit_left = 0
-		cam.limit_top = 0
-		cam.limit_right = int(stage_width)
-		cam.limit_bottom = int(stage_height)
-		cam.position_smoothing_enabled = true
-		cam.position_smoothing_speed = 7.5
-		cam.reset_smoothing()
-
-func configure_camera(bounds: Rect2, zoom_level: float = 1.0) -> void:
-	if cam == null:
-		return
-	cam.zoom = Vector2(zoom_level, zoom_level)
-	cam.limit_left = int(bounds.position.x)
-	cam.limit_top = int(bounds.position.y)
-	cam.limit_right = int(bounds.end.x)
-	cam.limit_bottom = int(bounds.end.y)
-	cam.reset_smoothing()
-
-func _apply_depth_scale() -> void:
-	var depth_t: float = clampf((position.y - floor_min_y) / maxf(1.0, floor_max_y - floor_min_y), 0.0, 1.0)
-	scale = Vector2.ONE * (actor_scale * lerpf(0.88, 1.08, depth_t))
+	# Keep subtle scale consistency per stage while Camera3D handles real Z foreshortening!
+	var visual_s: float = clampf(p_actor_scale * 1.08, 0.82, 1.18)
+	if rig != null:
+		rig.scale = Vector3.ONE * visual_s
+	position.x = clampf(position.x, floor_min_x_3d, floor_max_x_3d)
+	position.z = clampf(position.z, floor_min_z_3d, floor_max_z_3d)
+	position.y = 0.0
 
 func _physics_process(delta: float) -> void:
 	if GameState.modal_open:
-		velocity = velocity.move_toward(Vector2.ZERO, FRICTION * delta)
+		velocity.x = move_toward(velocity.x, 0.0, FRICTION * delta)
+		velocity.z = move_toward(velocity.z, 0.0, FRICTION * delta)
+		velocity.y = 0.0
 		move_and_slide()
-		position.x = clampf(position.x, floor_min_x, floor_max_x)
-		position.y = clampf(position.y, floor_min_y, floor_max_y)
-		_apply_depth_scale()
+		position.y = 0.0
 		rig.set_motion(Vector2.ZERO, delta)
 		_last_step_half_cycle = -999999
-		_dust_burst_timer = 0.0
-		dust_particles.emitting = false
 		return
 
-	var input_vec: Vector2 = Vector2(
+	var input_vec := Vector2(
 		Input.get_axis("move_left", "move_right"),
 		Input.get_axis("move_up", "move_down")
 	)
@@ -148,41 +113,36 @@ func _physics_process(delta: float) -> void:
 
 	var relic_mult: float = 1.18 if GameState.has_relic("lucky_skate_wheel") else 1.0
 	if input_vec.length() > 0.05:
-		var target_vel: Vector2 = Vector2(
-			input_vec.x * MOVE_SPEED_X * relic_mult,
-			input_vec.y * MOVE_SPEED_Y * relic_mult
-		)
-		velocity = velocity.move_toward(target_vel, ACCEL * relic_mult * delta)
+		var tx: float = input_vec.x * MOVE_SPEED_X * relic_mult
+		var tz: float = input_vec.y * MOVE_SPEED_Z * relic_mult
+		velocity.x = move_toward(velocity.x, tx, ACCEL * relic_mult * delta)
+		velocity.z = move_toward(velocity.z, tz, ACCEL * relic_mult * delta)
 	else:
-		velocity = velocity.move_toward(Vector2.ZERO, FRICTION * delta)
+		velocity.x = move_toward(velocity.x, 0.0, FRICTION * delta)
+		velocity.z = move_toward(velocity.z, 0.0, FRICTION * delta)
+	velocity.y = 0.0
 
 	move_and_slide()
-	position.x = clampf(position.x, floor_min_x, floor_max_x)
-	position.y = clampf(position.y, floor_min_y, floor_max_y)
-	_apply_depth_scale()
+	position.x = clampf(position.x, floor_min_x_3d, floor_max_x_3d)
+	position.z = clampf(position.z, floor_min_z_3d, floor_max_z_3d)
+	position.y = 0.0
 
-	rig.set_motion(velocity, delta)
+	# Map 3D m/s velocity back to legacy ~px/s scale for KidRig walk cadence
+	var motion_2d := Vector2(velocity.x * 74.0, velocity.z * 74.0)
+	rig.set_motion(motion_2d, delta)
 
-	# Tactile footstep foley & dust puffs synced cleanly with every PI half-cycle sneaker slap!
-	var moving: bool = velocity.length() > 24.0 and rig.is_moving
+	var moving: bool = motion_2d.length() > 24.0 and rig.is_moving
 	if moving:
-		# Flat slap occurs ~0.62 rad after each PI heel-strike boundary
 		var step_half_cycle: int = floori((rig.walk_phase - 0.62) / PI)
 		if _last_step_half_cycle == -999999:
 			_last_step_half_cycle = step_half_cycle
 		elif step_half_cycle > _last_step_half_cycle:
 			_last_step_half_cycle = step_half_cycle
 			AudioSynth.play_step(floor_surface)
-			dust_particles.position = Vector2(rig.get_striking_foot_offset_x(step_half_cycle), 2.0)
-			_dust_burst_timer = 0.11
+			dust_particles.position = Vector3(rig.get_striking_foot_offset_x(step_half_cycle), 0.05, 0.0)
+			dust_particles.restart()
 	else:
 		_last_step_half_cycle = -999999
-
-	if _dust_burst_timer > 0.0:
-		_dust_burst_timer = maxf(0.0, _dust_burst_timer - delta)
-		dust_particles.emitting = true
-	else:
-		dust_particles.emitting = false
 
 	_update_nearest_interactable()
 
@@ -199,18 +159,18 @@ func _update_nearest_interactable() -> void:
 	var best: Node = null
 	var best_d: float = 99999.0
 	for node: Node in get_tree().get_nodes_in_group("interactables"):
-		if not is_instance_valid(node) or not (node is Node2D):
+		if not is_instance_valid(node) or not (node is Node3D):
 			continue
 		if node.has_method("can_interact") and not node.can_interact():
 			continue
-		var raw_r: Variant = node.get("interact_radius")
-		var custom_r: float = float(raw_r) if raw_r != null else INTERACT_RADIUS
-		var raw_off: Variant = node.get("interact_offset")
-		var off: Vector2 = (raw_off as Vector2) if raw_off is Vector2 else Vector2.ZERO
-		var target_pos: Vector2 = (node as Node2D).global_position + off
-		# Slight 2.5D depth forgiveness on Y so wall hotspots & counters highlight naturally!
-		var diff: Vector2 = global_position - target_pos
-		var d: float = Vector2(diff.x, diff.y * 0.85).length()
+		var raw_r: Variant = node.get("interact_radius_3d")
+		var custom_r: float = float(raw_r) if raw_r != null else INTERACT_RADIUS_3D
+		var raw_off: Variant = node.get("interact_offset_3d")
+		var off3: Vector3 = (raw_off as Vector3) if raw_off is Vector3 else Vector3.ZERO
+		var target_pos: Vector3 = (node as Node3D).global_position + off3
+		var dx: float = global_position.x - target_pos.x
+		var dz: float = (global_position.z - target_pos.z) * 0.78
+		var d: float = sqrt(dx * dx + dz * dz)
 		if d <= custom_r and d < best_d:
 			best_d = d
 			best = node

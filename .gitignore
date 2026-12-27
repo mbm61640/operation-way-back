@@ -1,10 +1,15 @@
 # Godot 4+ cache & local build outputs
 /godot/.godot/
+/godot/.godot-xdg/
+.godot-xdg/
+/logs/
+godot/logs/
 godot/*.import.tmp
 /build/
 /export/
 *.log
 *.tmp
+*.avi
 
 # Local 8 GB SDXL generation tools & legacy early browser prototype at root (kept locally, excluded from repo)
 /tools/

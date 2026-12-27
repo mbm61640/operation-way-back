@@ -53,6 +53,10 @@ var car_radio_id: String = "surf_spy"    # "surf_spy", "skate_punk", "synth_crui
 var dad_coffee_boost: bool = false
 var has_wrist_charm: bool = false
 
+# Parking-Lot Kid Mischief Sabotage -> Carries directly into the next 3D Highway Vehicle Duel!
+# Keys: "blown_tire" (bool), "jammed_turret" (bool), "target_label" (String)
+var next_leg_sabotage: Dictionary = {}
+
 # ---- CALIFORNIA JOURNEY STATE ----
 var current_hub: String = "home"         # "home", "gas_station", "bixby", "diner", "redwood_outpost"
 var current_room_title: String = "KID'S 90s BEDROOM — LOS ANGELES"
@@ -465,6 +469,7 @@ func reset_run() -> void:
 	cash = 5
 	has_wrist_charm = false
 	dad_coffee_boost = false
+	next_leg_sabotage.clear()
 	car_radio_id = "surf_spy"
 	current_leg_index = 0
 	selected_route_branch = "A"
@@ -548,15 +553,6 @@ func collect_loot_item(loot_id: String, fallback_scrap: int = 3) -> Dictionary:
 	inventory_changed.emit()
 	stats_changed.emit()
 	loot_card_requested.emit(entry)
-
-	var summary_parts: PackedStringArray = []
-	if s_gain > 0:
-		summary_parts.append("+%d SCRAP" % s_gain)
-	if c_gain > 0:
-		summary_parts.append("+$%d" % c_gain)
-	if g_gain > 0:
-		summary_parts.append("+%d BOMB" % g_gain)
-	toast_requested.emit("%s (%s)" % [entry["name"], ", ".join(summary_parts)], Color("#ffd23f"))
 	return entry
 
 # Legacy bridge: automatically converts old 5-material pickups into consolidated 2-currency gains!

@@ -693,10 +693,10 @@ func _fill_frames(count: int) -> void:
 				if _lead_phase > TAU:
 					_lead_phase -= TAU
 				if is_explore:
-					# Marimba: fundamental + 4x rosewood bar harmonic + crisp mallet strike
-					var bar_tone: float = sin(_lead_phase) * 0.78 + sin(_lead_phase * 4.0) * 0.30 * _lead_fast_env
-					var mallet: float = hi_noise * _lead_pick_env * 0.16
-					lead_dry = (bar_tone + mallet) * _lead_env * 0.30
+					# Warm 90s spy-funk Rhodes / muted jazz guitar: smooth fundamental + warm 2nd/3rd harmonics
+					var rhodes: float = sin(_lead_phase) * 0.68 + sin(_lead_phase * 2.0) * 0.24 + sin(_lead_phase * 3.0) * 0.10 * _lead_fast_env
+					var tine: float = sin(_lead_phase * 4.0) * 0.06 * _lead_pick_env
+					lead_dry = (rhodes + tine) * _lead_env * 0.185
 				else:
 					# Twangy bridge-pickup surf guitar + metallic pick attack
 					var twang: float = sin(_lead_phase + 0.64 * sin(_lead_phase) + 0.28 * sin(_lead_phase * 2.0) * _lead_fast_env)
@@ -749,17 +749,17 @@ func _fill_frames(count: int) -> void:
 				mus_l += sq_l * h_amp
 				mus_r += sq_r * h_amp
 
-			# C. Punchy Electric / Slap Bass (centered)
+			# C. Punchy Electric / Slap Bass (centered, rich upper harmonics so laptop/phone speakers feel the groove)
 			if _bass_env > 0.0008:
 				_bass_phase += TAU * _bass_freq * INV_MIX_RATE
 				if _bass_phase > TAU:
 					_bass_phase -= TAU
-				var b_raw: float = sin(_bass_phase) * 0.68 + sin(_bass_phase * 2.0 + 0.5 * _bass_pluck_env) * (0.24 + 0.26 * _bass_pluck_env)
-				_bass_lp += (b_raw - _bass_lp) * (0.14 + 0.34 * _bass_pluck_env)
-				var bass_s: float = _bass_lp * _bass_env * 0.31
+				var b_raw: float = sin(_bass_phase) * 0.60 + sin(_bass_phase * 2.0 + 0.55 * _bass_pluck_env) * (0.32 + 0.26 * _bass_pluck_env) + sin(_bass_phase * 3.0) * 0.16 * _bass_pluck_env
+				_bass_lp += (b_raw - _bass_lp) * (0.18 + 0.36 * _bass_pluck_env)
+				var bass_s: float = _bass_lp * _bass_env * (0.41 if is_explore else 0.35)
 				mus_l += bass_s
 				mus_r += bass_s
-				_bass_env *= 0.99915
+				_bass_env *= 0.99918
 				_bass_pluck_env *= 0.9965
 
 			# D. Farfisa Combo Organ / Spy-Brass 3-Voice Stabs (panned slightly right)

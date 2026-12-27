@@ -377,7 +377,7 @@ func _build_hud() -> void:
 	var top_bar := PanelContainer.new()
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_bar.offset_bottom = 66
-	top_bar.add_theme_stylebox_override("panel", _make_style(Color("#241b15"), INK, 3, 0, 8, 5))
+	top_bar.add_theme_stylebox_override("panel", _make_style(Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.0), 0, 0, 10, 6))
 	add_child(top_bar)
 
 	var hbox := HBoxContainer.new()
@@ -506,18 +506,25 @@ func _build_hud() -> void:
 	)
 	hbox.add_child(mute_btn)
 
-	# Bottom Controls Bar
+	# Compact auto-fading controls pill (disappears smoothly after 6s so 3D foreground stays 100% unobstructed!)
 	var hint_bar := PanelContainer.new()
-	hint_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	hint_bar.offset_top = -32
-	hint_bar.add_theme_stylebox_override("panel", _make_style(Color(0.11, 0.08, 0.06, 0.86), INK, 2, 0, 10, 4))
+	hint_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hint_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hint_bar.offset_top = -38
+	hint_bar.offset_bottom = -8
+	hint_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_bar.add_theme_stylebox_override("panel", _make_style(Color(0.11, 0.08, 0.06, 0.84), INK, 2, 8, 14, 4))
 	add_child(hint_bar)
 	var hint_lbl := Label.new()
-	hint_lbl.text = "WASD / ARROWS: Explore Landmark   |   E / SPACE: Scavenge Junk, Talk, Shop & Use 2x4 Bench   |   🗺️ CA MAP / 🛠️ ARMORY Anytime!"
+	hint_lbl.text = "WASD: Walk 3D Diorama  |  E / SPACE: Rummage, Prank & Sabotage Rival Cars  |  CA MAP / ARMORY"
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_lbl.add_theme_color_override("font_color", Color("#f6eed8"))
 	hint_lbl.add_theme_font_size_override("font_size", 12)
 	hint_bar.add_child(hint_lbl)
+	var hint_tw := create_tween()
+	hint_tw.tween_interval(6.0)
+	hint_tw.tween_property(hint_bar, "modulate:a", 0.0, 1.0)
+	hint_tw.tween_callback(func(): hint_bar.visible = false)
 
 	# Animated Found-Item Index Card (below top bar on left, 2.8s!)
 	_loot_card = _ComicLootCard.new()
@@ -528,22 +535,20 @@ func _build_hud() -> void:
 	_loot_card.pivot_offset = Vector2(210.0, 45.0)
 	add_child(_loot_card)
 
-	# Floating Toast Banner (positioned right of center so it never overlaps the Found-Item Card!)
+	# Floating Toast Banner (auto-sizing pill right of center — zero text clipping, zero overlap with Found-Item Card!)
 	toast_box = PanelContainer.new()
 	toast_box.visible = false
 	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	toast_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	toast_box.offset_left = -160
-	toast_box.offset_right = 280
+	toast_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	toast_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	toast_box.offset_right = -22
 	toast_box.offset_top = 78
-	toast_box.offset_bottom = 118
-	toast_box.add_theme_stylebox_override("panel", _make_style(Color("#ffd23f"), INK, 3, 10, 12, 6))
+	toast_box.add_theme_stylebox_override("panel", _make_style(Color("#ffd23f"), INK, 3, 10, 14, 7))
 	add_child(toast_box)
 	toast_label = Label.new()
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast_label.clip_text = true
 	toast_label.add_theme_color_override("font_color", INK)
-	toast_label.add_theme_font_size_override("font_size", 15)
+	toast_label.add_theme_font_size_override("font_size", 13)
 	toast_box.add_child(toast_label)
 
 func _cycle_car_radio() -> void:

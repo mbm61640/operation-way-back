@@ -52,8 +52,7 @@ func goto_room(room_id: String, spawn_name: String = "default", instant: bool = 
 		_current_room = null
 
 	var scr: GDScript = load(ROOM_SCRIPTS[room_id])
-	var room := Node2D.new()
-	room.set_script(scr)
+	var room: Node = scr.new()
 	room.set("entry_spawn_name", spawn_name)
 	_world_container.add_child(room)
 	_current_room = room

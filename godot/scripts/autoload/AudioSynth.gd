@@ -81,6 +81,12 @@ func _build_all_clips() -> void:
 	_clips["boss_roar"] = _gen_boss_roar()
 	_clips["victory_fanfare"] = _gen_arpeggio([523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98], 0.075)
 	_clips["relic_chime"] = _gen_arpeggio([783.99, 987.77, 1174.66, 1567.98], 0.05)
+	_clips["tire_blowout"] = _gen_tire_blowout()
+	_clips["car_sideswipe"] = _gen_car_sideswipe()
+	_clips["part_clatter"] = _gen_armor_clang()
+	_clips["coin_bounce"] = _gen_arpeggio([987.77, 1318.51], 0.032)
+	_clips["reflect_parry"] = _gen_arpeggio([587.33, 880.0, 1760.0], 0.038)
+	_clips["sabotage"] = _gen_sabotage()
 
 func _gen_step(base_hz: float, dur: float, gain: float) -> AudioStreamWAV:
 	var n := int(SAMPLE_RATE * dur)
@@ -544,3 +550,63 @@ func play_victory_fanfare() -> void:
 
 func play_relic_chime() -> void:
 	play("relic_chime", 0.03, -1.5)
+
+func play_tire_blowout() -> void:
+	play("tire_blowout", 0.08, 0.5)
+
+func play_car_sideswipe() -> void:
+	play("car_sideswipe", 0.07, 1.5)
+
+func play_part_clatter() -> void:
+	play("part_clatter", 0.14, -2.0)
+
+func play_coin_bounce() -> void:
+	play("coin_bounce", 0.10, -3.5)
+
+func play_reflect_parry() -> void:
+	play("reflect_parry", 0.05, 0.5)
+
+func play_sabotage() -> void:
+	play("sabotage", 0.06, -0.5)
+
+func _gen_tire_blowout() -> AudioStreamWAV:
+	var n := int(SAMPLE_RATE * 0.42)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in range(n):
+		var u := float(i) / float(n)
+		var pop := sin(TAU * 135.0 * (1.0 - u * 0.7) * (float(i) / SAMPLE_RATE)) * pow(maxf(0.0, 1.0 - u * 4.2), 1.8) * 0.85
+		var screech_hz := 980.0 + sin(u * 42.0) * 140.0 - u * 310.0
+		var screech := sin(TAU * screech_hz * (float(i) / SAMPLE_RATE)) * sin(PI * minf(1.0, u * 1.3)) * 0.34
+		var hiss := (randf() * 2.0 - 1.0)
+		lp = lp * 0.65 + hiss * 0.35
+		out[i] = clampf((pop + screech + lp * (1.0 - u) * 0.52) * 0.72, -0.95, 0.95)
+	return _make_wav(out)
+
+func _gen_car_sideswipe() -> AudioStreamWAV:
+	var n := int(SAMPLE_RATE * 0.48)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in range(n):
+		var u := float(i) / float(n)
+		var t := float(i) / SAMPLE_RATE
+		var slam := sin(TAU * 82.0 * (1.0 - u * 0.55) * t) * pow(1.0 - u, 1.6) * 0.78
+		var metal := (sin(TAU * 430.0 * t) + sin(TAU * 685.0 * t) * 0.7) * pow(1.0 - u, 2.4) * 0.32
+		var noise := randf() * 2.0 - 1.0
+		lp = lp * 0.70 + noise * 0.30
+		out[i] = clampf((slam + metal + lp * pow(1.0 - u, 1.3) * 0.68) * 0.82, -0.96, 0.96)
+	return _make_wav(out)
+
+func _gen_sabotage() -> AudioStreamWAV:
+	var n := int(SAMPLE_RATE * 0.34)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in range(n):
+		var u := float(i) / float(n)
+		var t := float(i) / SAMPLE_RATE
+		var ratchet := (1.0 if fmod(t * 26.0, 1.0) < 0.22 and u < 0.55 else 0.0) * sin(TAU * 640.0 * t) * 0.55
+		var hiss := (randf() * 2.0 - 1.0) * (1.0 if u >= 0.45 else 0.0) * pow(1.0 - maxf(0.0, (u - 0.45) / 0.55), 1.4) * 0.48
+		out[i] = clampf(ratchet + hiss, -0.9, 0.9)
+	return _make_wav(out)
