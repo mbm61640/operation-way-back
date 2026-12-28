@@ -143,18 +143,42 @@ func _run_smoke_capture() -> void:
 				hero_node.set_physics_process(true)
 				print("SMOKE_OK: kid_walking")
 
-	# Capture V2 Overhauled Menus (2x4 Armory Wizard, California Atlas, Treehouse Relic Picker)
+	# Capture V2 Overhauled Menus (2x4 Armory Wizard Steps 1..4 + Road Bombs, California Atlas, Treehouse Relic Picker)
 	if hud != null:
 		GameState.scrap = 18
 		GameState.cash = 14
 		if hud.has_method("open_forge"):
 			hud.open_forge(false)
-			await get_tree().process_frame
-			await get_tree().process_frame
-			await get_tree().process_frame
+			for _i in range(3):
+				await get_tree().process_frame
 			var a_img := get_viewport().get_texture().get_image()
 			if a_img:
 				a_img.save_png("%s/godot_armory_wizard.png" % out_dir)
+			var wiz_node: Node = null
+			var mc = hud.get("modal_content")
+			if mc is Node and (mc as Node).get_child_count() > 0:
+				wiz_node = (mc as Node).get_child(0)
+			if wiz_node != null and wiz_node.has_method("set_wizard_step"):
+				wiz_node.call("set_wizard_step", 2)
+				for _i in range(3):
+					await get_tree().process_frame
+				get_viewport().get_texture().get_image().save_png("%s/godot_armory_step2_ammo.png" % out_dir)
+
+				wiz_node.set("_sel_gadget", "scope_tube")
+				wiz_node.call("set_wizard_step", 3)
+				for _i in range(3):
+					await get_tree().process_frame
+				get_viewport().get_texture().get_image().save_png("%s/godot_armory_step3_mod.png" % out_dir)
+
+				wiz_node.call("set_wizard_step", 4)
+				for _i in range(3):
+					await get_tree().process_frame
+				get_viewport().get_texture().get_image().save_png("%s/godot_armory_step4_review.png" % out_dir)
+
+				wiz_node.call("set_armory_mode", "bombs")
+				for _i in range(3):
+					await get_tree().process_frame
+				get_viewport().get_texture().get_image().save_png("%s/godot_armory_bombs.png" % out_dir)
 			print("SMOKE_OK: armory_wizard")
 			hud.close_modal()
 

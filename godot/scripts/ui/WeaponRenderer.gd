@@ -70,6 +70,28 @@ static func _draw_socket_card(ci: CanvasItem, card_rect: Rect2, header_txt: Stri
 	)
 	_draw_fitted_tex(ci, icon_tex, icon_box)
 
+static func _draw_unfilled_socket_card(ci: CanvasItem, card_rect: Rect2, header_txt: String, step_hint: String, s: float) -> void:
+	var dim_accent := Color(0.42, 0.56, 0.68, 0.50)
+	var card_sb := _make_socket_box(Color(0.04, 0.09, 0.16, 0.72), dim_accent, 1, 7)
+	ci.draw_style_box(card_sb, card_rect)
+
+	var head_h: float = 17.0 * s
+	var head_sb := _make_socket_box(Color(0.22, 0.34, 0.46, 0.18), Color(0, 0, 0, 0), 0, 5)
+	ci.draw_style_box(head_sb, Rect2(card_rect.position.x + 2.0, card_rect.position.y + 2.0, card_rect.size.x - 4.0, head_h))
+
+	var font: Font = UITheme.font_bold()
+	var fsize: int = maxi(9, roundi(10.0 * s))
+	var t_sz: Vector2 = font.get_string_size(header_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fsize)
+	var tx: float = card_rect.position.x + (card_rect.size.x - t_sz.x) * 0.5
+	var ty: float = card_rect.position.y + 2.0 + (head_h + t_sz.y * 0.70) * 0.5
+	ci.draw_string(font, Vector2(tx, ty), header_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color(0.62, 0.74, 0.84, 0.72))
+
+	var hint_sz: int = maxi(10, roundi(11.0 * s))
+	var h_sz: Vector2 = font.get_string_size(step_hint, HORIZONTAL_ALIGNMENT_CENTER, -1, hint_sz)
+	var hx: float = card_rect.position.x + (card_rect.size.x - h_sz.x) * 0.5
+	var hy: float = card_rect.position.y + head_h + (card_rect.size.y - head_h + h_sz.y * 0.65) * 0.5
+	ci.draw_string(font, Vector2(hx, hy), step_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, hint_sz, Color(0.55, 0.67, 0.78, 0.58))
+
 static func draw_weapon(
 	ci: CanvasItem,
 	origin: Vector2,
@@ -78,7 +100,9 @@ static func draw_weapon(
 	g_id: String,
 	scale_f: float = 1.0,
 	show_callouts: bool = false,
-	anim_t: float = 0.0
+	anim_t: float = 0.0,
+	active_step: int = 4,
+	reached_step: int = 4
 ) -> void:
 	var s: float = maxf(0.2, absf(scale_f))
 	var c_info: Dictionary = GameState.CHASSIS.get(c_id, GameState.CHASSIS["tube_cannon"])
@@ -94,53 +118,67 @@ static func draw_weapon(
 		var sh_sb := _make_socket_box(Color(0.02, 0.06, 0.11, 0.45), Color(0, 0, 0, 0), 0, 12)
 		ci.draw_style_box(sh_sb, Rect2(origin.x - 164.0 * s, origin.y + 74.0 * s, 174.0 * s, 12.0 * s))
 
-		# 1. Large Painted Chassis Weapon Sprite on Center-Left (~185px tall!)
+		# 1. Large Painted Chassis Weapon Sprite on Center-Left
 		var chassis_box := Rect2(
-			origin.x - 196.0 * s,
-			origin.y - 92.0 * s + bob_y,
-			236.0 * s,
-			184.0 * s
+			origin.x - 194.0 * s,
+			origin.y - 90.0 * s + bob_y,
+			230.0 * s,
+			180.0 * s
 		)
 		_draw_fitted_tex(ci, c_tex, chassis_box)
 
-		# 2. Clean Blueprint Socket Boxes on Right for Painted Payload & Painted Gadget
-		var p_card := Rect2(origin.x + 74.0 * s, origin.y - 91.0 * s, 127.0 * s, 86.0 * s)
-		var g_card := Rect2(origin.x + 74.0 * s, origin.y + 3.0 * s, 127.0 * s, 86.0 * s)
-		_draw_socket_card(ci, p_card, "[2. PAYLOAD CORE]", Color("#52e068"), p_tex, s)
-		_draw_socket_card(ci, g_card, "[3. GADGET MOD]", Color("#4cc9f0"), g_tex, s)
+		# 2. Step-Aware Blueprint Socket Boxes on Right for Painted Payload (Step 2) & Gadget (Step 3)
+		var p_card := Rect2(origin.x + 68.0 * s, origin.y - 90.0 * s, 128.0 * s, 85.0 * s)
+		var g_card := Rect2(origin.x + 68.0 * s, origin.y + 4.0 * s, 128.0 * s, 85.0 * s)
+
+		var has_p: bool = (reached_step >= 2)
+		var has_g: bool = (reached_step >= 3)
+		var p_col: Color = UITheme.BORDER_GOLD if active_step == 2 else (UITheme.ACCENT_SAGE if has_p else Color(0.42, 0.56, 0.68, 0.32))
+		var g_col: Color = UITheme.BORDER_GOLD if active_step == 3 else (UITheme.ACCENT_SAGE if has_g else Color(0.42, 0.56, 0.68, 0.32))
+		var c_col: Color = UITheme.BORDER_GOLD if active_step == 1 else UITheme.ACCENT_SAGE
+
+		if has_p:
+			_draw_socket_card(ci, p_card, "2. AMMO CORE", p_col, p_tex, s)
+		else:
+			_draw_unfilled_socket_card(ci, p_card, "2. AMMO CORE", "STEP 2 ->", s)
+
+		if has_g:
+			_draw_socket_card(ci, g_card, "3. GADGET MOD", g_col, g_tex, s)
+		else:
+			_draw_unfilled_socket_card(ci, g_card, "3. GADGET MOD", "STEP 3 ->", s)
 
 		# 3. Crisp Dashed Blueprint Leader Lines & Anchor Nodes
 		var p_from := Vector2(p_card.position.x, p_card.position.y + p_card.size.y * 0.54)
-		var p_elbow := Vector2(origin.x + 44.0 * s, p_from.y)
+		var p_elbow := Vector2(origin.x + 40.0 * s, p_from.y)
 		var p_anch := Vector2(origin.x - 24.0 * s, origin.y - 24.0 * s + bob_y)
-		_draw_dashed(ci, p_from, p_elbow, Color("#52e068"), 1.8, 5.0, 3.5)
-		_draw_dashed(ci, p_elbow, p_anch, Color("#52e068"), 1.8, 5.0, 3.5)
+		_draw_dashed(ci, p_from, p_elbow, p_col, 1.8, 5.0, 3.5)
+		_draw_dashed(ci, p_elbow, p_anch, p_col, 1.8, 5.0, 3.5)
 
 		var g_from := Vector2(g_card.position.x, g_card.position.y + g_card.size.y * 0.54)
-		var g_elbow := Vector2(origin.x + 44.0 * s, g_from.y)
+		var g_elbow := Vector2(origin.x + 40.0 * s, g_from.y)
 		var g_anch := Vector2(origin.x - 8.0 * s, origin.y + 18.0 * s + bob_y)
-		_draw_dashed(ci, g_from, g_elbow, Color("#4cc9f0"), 1.8, 5.0, 3.5)
-		_draw_dashed(ci, g_elbow, g_anch, Color("#4cc9f0"), 1.8, 5.0, 3.5)
+		_draw_dashed(ci, g_from, g_elbow, g_col, 1.8, 5.0, 3.5)
+		_draw_dashed(ci, g_elbow, g_anch, g_col, 1.8, 5.0, 3.5)
 
-		# [1. CHASSIS] Pill Tag in open bottom-left schematic corner (above watermark)
-		var c_pill := Rect2(origin.x - 199.0 * s, origin.y + 56.0 * s, 96.0 * s, 19.0 * s)
+		# [1. FRAME] Pill Tag in bottom-left schematic corner
+		var c_pill := Rect2(origin.x - 196.0 * s, origin.y + 56.0 * s, 96.0 * s, 19.0 * s)
 		var c_from := Vector2(c_pill.end.x, c_pill.position.y + c_pill.size.y * 0.5)
 		var c_anch := Vector2(origin.x - 86.0 * s, origin.y + 20.0 * s + bob_y)
-		_draw_dashed(ci, c_from, c_anch, Color("#ffd23f"), 1.8, 5.0, 3.5)
+		_draw_dashed(ci, c_from, c_anch, c_col, 1.8, 5.0, 3.5)
 		_draw_tag_pill(
 			ci,
 			c_pill,
-			"[1. CHASSIS]",
+			"1. FRAME",
 			Color(0.05, 0.14, 0.25, 0.94),
-			Color("#ffd23f"),
-			Color("#ffd23f"),
+			c_col,
+			c_col,
 			maxi(9, roundi(10.0 * s))
 		)
 
 		var node_pairs: Array = [
-			[c_anch, Color("#ffd23f")],
-			[p_anch, Color("#52e068")],
-			[g_anch, Color("#4cc9f0")]
+			[c_anch, c_col],
+			[p_anch, p_col],
+			[g_anch, g_col]
 		]
 		for pair in node_pairs:
 			var np: Array = pair
