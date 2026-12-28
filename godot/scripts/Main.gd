@@ -5,6 +5,7 @@ extends Node2D
 # zoomed-in Camera2D, modular 4-way animated puppet rigs, and pit-stop travel!
 
 func _ready() -> void:
+	PropSpriteLoader.prewarm_animation_frames()
 	var world_root := Node.new()
 	world_root.name = "WorldRoot"
 	add_child(world_root)

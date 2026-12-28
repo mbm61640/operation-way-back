@@ -49,31 +49,13 @@ static func _get_trimmed_tex(key: String, src_tex: Texture2D) -> Texture2D:
 		return _bottom_crop_cache[key]
 	var img: Image = src_tex.get_image()
 	if img == null or img.is_empty():
+		_bottom_crop_cache[key] = src_tex
 		return src_tex
-	var w: int = img.get_width()
-	var h: int = img.get_height()
-	var bot_y: int = h - 1
-	var found: bool = false
-	for y in range(h - 1, -1, -1):
-		for x in range(w):
-			if img.get_pixel(x, y).a > 0.15:
-				bot_y = y
-				found = true
-				break
-		if found:
-			break
-	var top_y: int = 0
-	found = false
-	for y in range(bot_y + 1):
-		for x in range(w):
-			if img.get_pixel(x, y).a > 0.15:
-				top_y = y
-				found = true
-				break
-		if found:
-			break
-	var crop_h: int = maxi(16, bot_y - top_y + 1)
-	var cropped := img.get_region(Rect2i(0, top_y, w, crop_h))
+	var used: Rect2i = img.get_used_rect()
+	if used.size.x <= 4 or used.size.y <= 4:
+		_bottom_crop_cache[key] = src_tex
+		return src_tex
+	var cropped := img.get_region(Rect2i(0, used.position.y, img.get_width(), maxi(16, used.size.y)))
 	var out_tex := ImageTexture.create_from_image(cropped)
 	_bottom_crop_cache[key] = out_tex
 	return out_tex

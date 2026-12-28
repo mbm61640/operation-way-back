@@ -1,10 +1,9 @@
 class_name PropSpriteLoader
 extends RefCounted
 
-# Fast runtime Side-View Backdrop & Side-Sprite Texture Cache for Godot 4.8!
-# Checks res://assets/side_bg/*.jpg|png and res://assets/side_sprites/*.png|jpg directly from disk
-# with zero import lag and lightweight miss-throttling so newly dropped Nano Banana art hot-loads cleanly.
-# NEVER loads legacy top-down res://assets/props/obj_*.png stickers!
+# Zero-Hitch GPU Texture Cache for Godot 4.8 (Desktop & WebAssembly)
+# Always loads pre-imported GPU `.ctex` textures via `ResourceLoader.load()` first (0.01ms, zero main-thread
+# GDScript pixel loops!), with lightweight disk fallback only for brand-new unimported dev files.
 
 static var _cache: Dictionary = {}
 static var _miss_ticks: Dictionary = {}
@@ -20,8 +19,8 @@ static func get_tex(res_path: String) -> Texture2D:
 	if _miss_ticks.has(res_path) and (now - int(_miss_ticks[res_path])) < RETRY_MS:
 		return null
 
-	# In exported Web (WASM) & standalone .exe builds, always load directly from the packed .pck ResourceLoader!
-	if not OS.has_feature("editor") and ResourceLoader.exists(res_path):
+	# Always prefer Godot's compiled GPU resource (instantaneous, zero CPU pixel scanning!)
+	if ResourceLoader.exists(res_path):
 		var packed_res := load(res_path)
 		if packed_res is Texture2D:
 			_cache[res_path] = packed_res
@@ -33,24 +32,28 @@ static func get_tex(res_path: String) -> Texture2D:
 		var img := Image.new()
 		var err := img.load(abs_path)
 		if err == OK and not img.is_empty():
-			if res_path.begins_with("res://assets/side_sprites/"):
-				_clean_trapped_chroma(img, false)
-			elif res_path.begins_with("res://assets/ui_icons/") or (res_path.begins_with("res://assets/highway/") and res_path.ends_with(".png")):
-				_clean_trapped_chroma(img, true)
 			var tex := ImageTexture.create_from_image(img)
 			_cache[res_path] = tex
 			_miss_ticks.erase(res_path)
 			return tex
 
-	if ResourceLoader.exists(res_path):
-		var res := load(res_path)
-		if res is Texture2D:
-			_cache[res_path] = res
-			_miss_ticks.erase(res_path)
-			return res
-
 	_miss_ticks[res_path] = now
 	return null
+
+static func prewarm_animation_frames() -> void:
+	for k in [
+		"char_kid_idle_0", "char_kid_idle_1", "char_kid_pickup",
+		"char_kid_walk_0", "char_kid_walk_1", "char_kid_walk_2", "char_kid_walk_3",
+		"char_dad", "char_mom", "side_wagon"
+	]:
+		get_side_sprite(k)
+	for hk in [
+		"fx_comic_explosion", "debris_wheel_tire", "debris_turret_scrap", "hazard_oil_barrel",
+		"proj_fizz_mortar", "proj_jawbreaker_slug", "proj_hydro_jet_orb", "proj_firework_star",
+		"enemy_sedan", "enemy_sedan_3q", "enemy_minivan", "enemy_minivan_3q",
+		"enemy_police", "enemy_police_3q", "enemy_semi", "enemy_semi_3q", "enemy_chopper"
+	]:
+		get_highway_tex(hk)
 
 static func get_side_bg(bg_key: String) -> Texture2D:
 	if bg_key == "":
@@ -91,22 +94,3 @@ static func get_diorama_prop(prop_key: String) -> Texture2D:
 	if png != null:
 		return png
 	return get_side_sprite(prop_key)
-
-static func _clean_trapped_chroma(img: Image, strict_pink_safe: bool = false) -> void:
-	if img.get_format() != Image.FORMAT_RGBA8:
-		img.convert(Image.FORMAT_RGBA8)
-	var w := img.get_width()
-	var h := img.get_height()
-	for y in range(h):
-		for x in range(w):
-			var c := img.get_pixel(x, y)
-			if c.a > 0.01:
-				if strict_pink_safe:
-					if c.r > 0.80 and c.b > 0.76 and c.g < 0.25 and (c.r - c.g) > 0.58 and (c.b - c.g) > 0.54:
-						img.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
-				else:
-					if c.r > 0.72 and c.b > 0.68 and c.g < 0.34 and (c.r - c.g) > 0.44 and (c.b - c.g) > 0.40:
-						img.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
-					elif c.r > 0.64 and c.b > 0.60 and c.g < 0.40 and (c.r - c.g) > 0.33 and (c.b - c.g) > 0.31:
-						var lum := (c.r + c.b) * 0.32
-						img.set_pixel(x, y, Color(lum, lum, lum, minf(c.a, c.g * 2.1)))

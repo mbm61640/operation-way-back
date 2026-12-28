@@ -3541,53 +3541,51 @@ func _draw_unobstructed_hud(ci: Control) -> void:
 		ci.draw_texture_rect_region(kid_tex, Rect2(22.0, 14.0, 56.0, 58.0), Rect2(ktw * 0.16, 0.0, ktw * 0.68, kth * 0.44))
 	ci.draw_arc(Vector2(50.0, 44.0), 36.0, 0.0, TAU, 28, INK, 4.0)
 
-	# 2. TOP-CENTER CALIFORNIA ODOMETER & LEAN INDICATOR (y = 8..74)
-	_draw_box(ci, Rect2(458.0, 8.0, 368.0, 66.0), Color("#f6eed8"), 10, 3)
+	# 2. TOP-CENTER CALIFORNIA ODOMETER (Dark-Walnut UITheme Capsule, y = 8..74)
+	_draw_box(ci, Rect2(458.0, 8.0, 368.0, 66.0), Color("#1e1915"), 10, 2, Color("#4a3c30"))
 	var is_ca1: bool = route_code.begins_with("CA")
-	_draw_box(ci, Rect2(466.0, 14.0, 44.0, 22.0), Color("#1b7a46") if is_ca1 else Color("#fffdf5"), 5, 2)
-	_draw_text(ci, "CA-1" if is_ca1 else "101", Vector2(488.0, 25.0), 11, Color.WHITE if is_ca1 else INK, 2 if is_ca1 else 0)
-	_draw_text(ci, "%s • MILE %d/%d" % [route_code, current_mile, leg_miles_end], Vector2(664.0, 20.0), 12, Color("#6b4528"), 0)
-	_draw_text(ci, current_landmark_text, Vector2(664.0, 35.0), 12, Color("#d9483b") if boss_active else INK, 0)
+	_draw_box(ci, Rect2(468.0, 14.0, 48.0, 22.0), Color("#2c5e43") if is_ca1 else Color("#362b1e"), 5, 1, Color("#5c4a38"))
+	_draw_text(ci, "CA-1" if is_ca1 else "101", Vector2(492.0, 25.0), 11, Color("#f2eadc"), 0)
+	_draw_text(ci, "%s  •  MILE %d / %d" % [route_code, current_mile, leg_miles_end], Vector2(666.0, 19.0), 12, Color("#b9aa96"), 0)
+	_draw_text(ci, current_landmark_text, Vector2(666.0, 35.0), 13, Color("#cf534a") if boss_active else Color("#f2eadc"), 0)
 
 	var prog: float = _get_leg_progress()
-	var tx: float = 474.0; var ty: float = 48.0; var tw: float = 336.0; var th: float = 13.0
-	ci.draw_rect(Rect2(tx, ty, tw, th), Color("#d9ccb2"))
-	ci.draw_rect(Rect2(tx, ty, tw * prog, th), Color("#2a9d5c") if is_ca1 else Color("#e63946"))
-	ci.draw_rect(Rect2(tx, ty, tw, th), INK, false, 2.4)
+	var tx: float = 474.0; var ty: float = 49.0; var tw: float = 336.0; var th: float = 11.0
+	ci.draw_rect(Rect2(tx, ty, tw, th), Color("#120e0c"))
+	ci.draw_rect(Rect2(tx, ty, tw * prog, th), Color("#5cb874") if is_ca1 else Color("#dfa83c"))
+	ci.draw_rect(Rect2(tx, ty, tw, th), Color("#4a3c30"), false, 1.8)
 	for m in beat_markers:
-		ci.draw_circle(Vector2(tx + tw * m, ty + th * 0.5), 4.8, Color("#ffd23f") if prog >= m else Color("#fffdf5"))
-		ci.draw_arc(Vector2(tx + tw * m, ty + th * 0.5), 4.8, 0.0, TAU, 12, INK, 1.8)
+		ci.draw_circle(Vector2(tx + tw * m, ty + th * 0.5), 4.2, Color("#dfa83c") if prog >= m else Color("#5c4d3e"))
 
-	# 3. TOP-RIGHT 2-CURRENCY STRIP (🔧 SCRAP & 💵 CASH) + RELICS & RADIO (y = 8..74)
-	_draw_box(ci, Rect2(836.0, 8.0, 430.0, 66.0), Color("#2b231d"), 10, 3)
-	_draw_box(ci, Rect2(846.0, 14.0, 118.0, 26.0), Color("#ffd23f"), 6, 2)
+	# 3. TOP-RIGHT WALLET & CONTROLS STRIP (Calm Dark-Walnut, Zero Neon Pills or Broken Emojis!)
+	_draw_box(ci, Rect2(836.0, 8.0, 430.0, 66.0), Color("#1e1915"), 10, 2, Color("#4a3c30"))
+	_draw_box(ci, Rect2(846.0, 13.0, 132.0, 26.0), Color("#130f0d"), 6, 1, Color("#43372d"))
 	var scrap_icon: Texture2D = PropSpriteLoader.get_ui_icon("shop_scrap_crate")
 	if scrap_icon != null:
-		ci.draw_texture_rect(scrap_icon, Rect2(850.0, 16.0, 20.0, 20.0), false)
-	_draw_text(ci, "SCRAP: %d" % GameState.scrap, Vector2(914.0, 27.0), 13, INK, 0)
+		ci.draw_texture_rect(scrap_icon, Rect2(852.0, 16.0, 20.0, 20.0), false)
+	_draw_text(ci, "%d SCRAP" % GameState.scrap, Vector2(924.0, 26.0), 13, Color("#dfa83c"), 0)
 
-	_draw_box(ci, Rect2(972.0, 14.0, 118.0, 26.0), Color("#52e068"), 6, 2)
-	_draw_text(ci, "CASH: $%d" % GameState.cash, Vector2(1031.0, 27.0), 13, INK, 0)
+	_draw_box(ci, Rect2(986.0, 13.0, 118.0, 26.0), Color("#130f0d"), 6, 1, Color("#43372d"))
+	_draw_text(ci, "$%d CASH" % GameState.cash, Vector2(1045.0, 26.0), 13, Color("#5cb874"), 0)
 
-	var rad_info: Dictionary = GameState.CAR_RADIOS.get(GameState.car_radio_id, GameState.CAR_RADIOS["surf_spy"])
 	var rad_short: String = "99.1 FM" if GameState.car_radio_id == "surf_spy" else ("K-RAD" if GameState.car_radio_id == "skate_punk" else "SYNTH")
-	_draw_box(ci, Rect2(1098.0, 14.0, 158.0, 26.0), rad_info.get("color", Color("#4cc9f0")), 6, 2)
-	_draw_text(ci, "📻 " + rad_short, Vector2(1177.0, 27.0), 12, INK, 0)
+	_draw_box(ci, Rect2(1112.0, 13.0, 144.0, 26.0), Color("#130f0d"), 6, 1, Color("#43372d"))
+	_draw_text(ci, "FM: " + rad_short, Vector2(1184.0, 26.0), 12, Color("#b9aa96"), 0)
 
 	if GameState.owned_relics.is_empty():
-		_draw_text(ci, "[A/D] LEAN SEAT  •  [RMB] REFLECT  •  [SPACE] DUCK", Vector2(1051.0, 56.0), 11, Color("#e8dcc8"), 0)
+		_draw_text(ci, "[A/D] LEAN   •   [RMB] REFLECT   •   [SPACE] DUCK", Vector2(1051.0, 55.0), 11, Color("#b9aa96"), 0)
 	else:
 		for ri in range(mini(7, GameState.owned_relics.size())):
 			var rid: String = GameState.owned_relics[ri]
-			var r_def: Dictionary = GameState.RELICS.get(rid, {"icon": "90s", "color": Color("#ffd23f")})
+			var r_def: Dictionary = GameState.RELICS.get(rid, {"icon": "90s"})
 			var rx: float = 846.0 + float(ri) * 58.0
-			_draw_box(ci, Rect2(rx, 45.0, 54.0, 22.0), r_def["color"], 5, 2)
+			_draw_box(ci, Rect2(rx, 44.0, 54.0, 22.0), Color("#130f0d"), 5, 1, Color("#43372d"))
 			var r_tex: Texture2D = PropSpriteLoader.get_ui_icon("relic_" + rid)
 			if r_tex != null:
-				ci.draw_texture_rect(r_tex, Rect2(rx + 2.0, 46.0, 19.0, 19.0), false)
-				_draw_text(ci, str(r_def["icon"]), Vector2(rx + 36.0, 56.0), 10, INK, 0)
+				ci.draw_texture_rect(r_tex, Rect2(rx + 3.0, 46.0, 18.0, 18.0), false)
+				_draw_text(ci, str(r_def["icon"]), Vector2(rx + 36.0, 55.0), 10, Color("#f2eadc"), 0)
 
-	# 4. COMPACT TOP-GLASS CALLOUT PILL (y = 78..116 — NEVER COVERS THE REAR WINDOW!)
+	# 4. COMPACT TOP-GLASS CALLOUT PILL (y = 78..116)
 	var has_big: bool = boss_active and float(boss.get("big_charge", 0.0)) > 0.0
 	if not has_big:
 		for v in _vehicle_nodes:
@@ -3596,14 +3594,13 @@ func _draw_unobstructed_hud(ci: Control) -> void:
 				break
 
 	if has_big and duck_amount < 0.58:
-		var flash_on: bool = (int(elapsed * 12.0) % 2 == 0)
-		_draw_box(ci, Rect2(310.0, 78.0, 660.0, 36.0), Color("#e63946") if flash_on else Color("#ffd23f"), 9, 3)
-		_draw_text(ci, "⚠ HEAVY BLAST INCOMING — HOLD [SPACE] FOR PERFECT DUCK (+18 HYPE)! ⚠", Vector2(CENTER_X, 96.0), 15, Color.WHITE if flash_on else INK, 3 if flash_on else 0)
+		var flash_on: bool = (int(elapsed * 10.0) % 2 == 0)
+		_draw_box(ci, Rect2(310.0, 78.0, 660.0, 36.0), Color("#8a2822") if flash_on else Color("#241b16"), 9, 2, Color("#dfa83c"))
+		_draw_text(ci, "HEAVY BLAST INCOMING — HOLD [SPACE] FOR PERFECT DUCK (+18 HYPE)", Vector2(CENTER_X, 96.0), 14, Color("#f2eadc"), 2)
 	elif boss_active and not boss.is_empty():
 		_draw_goliath_boss_top_bar(ci)
 	elif not intro_banner.is_empty() and float(intro_banner.get("timer", 0.0)) > 0.0:
 		var a: float = minf(1.0, float(intro_banner["timer"]) * 2.5)
-		var acc: Color = intro_banner.get("accent", Color("#ff7b29"))
 		var tag_str: String = str(intro_banner.get("tag", "DUEL"))
 		var combined: String = "%s  —  %s" % [str(intro_banner.get("title", "")), str(intro_banner.get("tip", ""))]
 		var fsz: int = 13
@@ -3613,13 +3610,13 @@ func _draw_unobstructed_hud(ci: Control) -> void:
 			while text_w > 760.0 and fsz > 10:
 				fsz -= 1
 				text_w = _font.get_string_size(combined, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
-		var tag_w: float = 132.0
+		var tag_w: float = 128.0
 		var box_w: float = clampf(tag_w + text_w + 38.0, 620.0, 960.0)
 		var box_x: float = CENTER_X - box_w * 0.5
-		_draw_box(ci, Rect2(box_x, 78.0, box_w, 38.0), Color(0.98, 0.95, 0.86, a * 0.95), 9, 3, Color(INK.r, INK.g, INK.b, a))
-		_draw_box(ci, Rect2(box_x + 6.0, 83.0, tag_w, 28.0), Color(acc.r, acc.g, acc.b, a), 6, 2, Color(INK.r, INK.g, INK.b, a))
-		_draw_text(ci, tag_str, Vector2(box_x + 6.0 + tag_w * 0.5, 97.0), 12, Color(1, 1, 1, a), 2)
-		_draw_text(ci, combined, Vector2(box_x + tag_w + 18.0, 97.0), fsz, Color(INK.r, INK.g, INK.b, a), 0, HORIZONTAL_ALIGNMENT_LEFT)
+		_draw_box(ci, Rect2(box_x, 78.0, box_w, 38.0), Color(0.12, 0.10, 0.08, a * 0.94), 9, 2, Color(0.88, 0.66, 0.24, a))
+		_draw_box(ci, Rect2(box_x + 6.0, 83.0, tag_w, 28.0), Color(0.88, 0.66, 0.24, a), 6, 1, Color(0.08, 0.06, 0.05, a))
+		_draw_text(ci, tag_str, Vector2(box_x + 6.0 + tag_w * 0.5, 97.0), 12, Color(0.09, 0.07, 0.05, a), 0)
+		_draw_text(ci, combined, Vector2(box_x + tag_w + 18.0, 97.0), fsz, Color(0.95, 0.92, 0.86, a), 0, HORIZONTAL_ALIGNMENT_LEFT)
 
 	# 5. BOTTOM WEAPON CARDS [1][2][3][G] + AMMO/SONIC-SNAP GAUGE + BACKSEAT LEAN PILL
 	var has_slot3: bool = not GameState.secondary_weapon.is_empty()
@@ -3775,12 +3772,12 @@ func _complete_leg() -> void:
 		GameState.reset_hub_timer("gas_station")
 		AudioSynth.play_victory_fanfare()
 		_show_milestone_arrival_card(
-			"MILE 195 • LEG 1 COMPLETE!",
-			"ARRIVED: MORRO BAY — NEW 2x4 BLUEPRINTS UNLOCKED!",
-			"UNLOCKED: HYDRO-SOAKER LANCE • CHILI HOT-SAUCE • ALARM-CLOCK AUTOLOADER!\nFINGER GUNS UPGRADED TO LV 2!   |   LEG HAUL: +%d 🔧 SCRAP & +$%d CASH" % [leg_scrap_earned, leg_cash_earned],
-			"PULL INTO MORRO BAY 99c GAS & FORGE ▶",
+			"MILE 195  •  LEG 1 COMPLETE",
+			"ARRIVED AT MORRO BAY — NEW 2x4 BLUEPRINTS UNLOCKED",
+			"Unlocked: Hydro-Soaker Lance, Chili Hot-Sauce & Alarm-Clock Autoloader.\nFinger Guns upgraded to Lv 2!   •   Leg Haul: +%d Scrap & +$%d Cash" % [leg_scrap_earned, leg_cash_earned],
+			"ENTER MORRO BAY PIT STOP  ▶",
 			"gas_station_lot",
-			Color("#ffd23f")
+			UITheme.ACCENT_GOLD
 		)
 	elif leg_index == 1:
 		GameState.unlock_leg_rewards(1)
@@ -3801,90 +3798,74 @@ func _complete_leg() -> void:
 		GameState.reset_hub_timer("diner")
 		AudioSynth.play_victory_fanfare()
 		_show_milestone_arrival_card(
-			"MILE 345 • LEG 2 COMPLETE!",
-			"ARRIVED: MONTEREY BAY — ROMAN-CANDLE & POP-ROCKS UNLOCKED!",
-			"UNLOCKED: PVC ROMAN-CANDLE POD • POP-ROCKS CLUSTER!   |   DUAL FINGER GUNS LV 3!\nLEG HAUL: +%d 🔧 SCRAP & +$%d CASH%s" % [leg_scrap_earned, leg_cash_earned, relic_bonus_line],
-			"PULL INTO MONTEREY CHROME STAR DINER ▶",
+			"MILE 345  •  LEG 2 COMPLETE",
+			"ARRIVED AT MONTEREY BAY — FINAL BLUEPRINTS UNLOCKED",
+			"Unlocked: PVC Roman-Candle Pod & Pop-Rocks Cluster!   •   Dual Finger Guns Lv 3!\nLeg Haul: +%d Scrap & +$%d Cash%s" % [leg_scrap_earned, leg_cash_earned, relic_bonus_line],
+			"ENTER MONTEREY CHROME STAR DINER  ▶",
 			"diner_lot",
-			Color("#4cc9f0")
+			UITheme.ACCENT_GOLD
 		)
 	else:
 		_trigger_end_screen(true)
 
-func _make_style(bg: Color, border: Color = INK, bw: int = 4, rad: int = 12) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(bw)
-	sb.set_corner_radius_all(rad)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	sb.content_margin_top = 12
-	sb.content_margin_bottom = 12
-	return sb
+func _make_style(bg: Color = UITheme.BG_SHELL, border: Color = UITheme.BORDER_SUBTLE, bw: int = 2, rad: int = 12) -> StyleBoxFlat:
+	return UITheme.make_box(bg, border, bw, rad, 24, 20)
 
-func _make_btn(txt: String, bg: Color, fg: Color = INK) -> Button:
-	var b := Button.new()
-	b.text = txt
-	b.add_theme_color_override("font_color", fg)
-	b.add_theme_color_override("font_hover_color", fg)
-	b.add_theme_color_override("font_pressed_color", fg)
-	b.add_theme_font_size_override("font_size", 18)
-	b.add_theme_stylebox_override("normal", _make_style(bg, INK, 3, 10))
-	b.add_theme_stylebox_override("hover", _make_style(bg.lightened(0.12), INK, 3, 10))
-	b.add_theme_stylebox_override("pressed", _make_style(bg.darkened(0.10), INK, 3, 10))
-	return b
+func _make_btn(txt: String, is_primary: bool = true) -> Button:
+	if is_primary:
+		return UITheme.make_primary_btn(txt, 16, 20, 11)
+	return UITheme.make_neutral_btn(txt, false, 15, 18, 10)
 
 func _clear_overlay() -> void:
 	for c in _overlay_root.get_children():
 		c.queue_free()
 
-func _show_milestone_arrival_card(tag_txt: String, title_txt: String, body_txt: String, btn_txt: String, target_room: String, accent: Color) -> void:
+func _show_milestone_arrival_card(tag_txt: String, title_txt: String, body_txt: String, btn_txt: String, target_room: String, _accent: Color) -> void:
 	mode = "MILESTONE"
-	milestone_timer = 3.6
+	milestone_timer = 4.2
 	milestone_target_room = target_room
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_clear_overlay()
 	_overlay_root.visible = true
+
+	var backdrop := ColorRect.new()
+	backdrop.color = UITheme.BACKDROP
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay_root.add_child(backdrop)
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay_root.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(720, 0)
-	panel.add_theme_stylebox_override("panel", _make_style(Color("#f6eed8"), INK, 5, 16))
+	panel.custom_minimum_size = Vector2(700, 0)
+	panel.add_theme_stylebox_override("panel", _make_style(UITheme.BG_SHELL, UITheme.BORDER_GOLD, 2, 14))
 	center.add_child(panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 14)
 	panel.add_child(vb)
 
-	var tag := Label.new()
+	var tag := UITheme.style_label(Label.new(), 14, UITheme.ACCENT_SAGE, "bold")
 	tag.text = tag_txt
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tag.add_theme_color_override("font_color", Color("#2a9d5c"))
-	tag.add_theme_font_size_override("font_size", 17)
 	vb.add_child(tag)
 
-	var title := Label.new()
+	var title := UITheme.style_label(Label.new(), 22, UITheme.TXT_PRIMARY, "title")
 	title.text = title_txt
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", INK)
-	title.add_theme_font_size_override("font_size", 24)
 	vb.add_child(title)
 
-	var desc := Label.new()
+	var desc := UITheme.style_label(Label.new(), 15, UITheme.TXT_SECONDARY, "body")
 	desc.text = body_txt
 	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	desc.add_theme_color_override("font_color", Color("#4a3726"))
-	desc.add_theme_font_size_override("font_size", 16)
 	vb.add_child(desc)
 
-	var go_btn: Button = _make_btn(btn_txt, accent)
+	var go_btn: Button = _make_btn(btn_txt, true)
 	go_btn.pressed.connect(_proceed_from_milestone)
 	vb.add_child(go_btn)
+	go_btn.call_deferred("grab_focus")
 
 func _proceed_from_milestone() -> void:
 	if mode != "MILESTONE" or milestone_target_room.is_empty():
@@ -3895,9 +3876,9 @@ func _proceed_from_milestone() -> void:
 	GameState.patience_paused = false
 	SceneManager.goto_room(dest, "default")
 	if dest == "gas_station_lot":
-		GameState.toast_requested.emit("ARRIVED: MORRO BAY — NEW 2x4 BLUEPRINTS UNLOCKED!", Color("#ffd23f"))
+		GameState.toast_requested.emit("Arrived at Morro Bay — new 2x4 blueprints unlocked!", UITheme.ACCENT_GOLD)
 	elif dest == "diner_lot":
-		GameState.toast_requested.emit("ARRIVED: MONTEREY BAY — ROMAN-CANDLE & POP-ROCKS UNLOCKED!", Color("#4cc9f0"))
+		GameState.toast_requested.emit("Arrived at Monterey Bay — Roman-Candle & Pop-Rocks unlocked!", UITheme.ACCENT_GOLD)
 
 func _open_pause_menu() -> void:
 	mode = "PAUSED"
@@ -3910,49 +3891,44 @@ func _open_pause_menu() -> void:
 	_clear_overlay()
 	_overlay_root.visible = true
 
+	var backdrop := ColorRect.new()
+	backdrop.color = UITheme.BACKDROP
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay_root.add_child(backdrop)
+
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay_root.add_child(center)
+
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(500, 0)
-	panel.add_theme_stylebox_override("panel", _make_style(Color("#f6eed8")))
+	panel.custom_minimum_size = Vector2(460, 0)
+	panel.add_theme_stylebox_override("panel", _make_style(UITheme.BG_SHELL, UITheme.BORDER_SUBTLE, 2, 14))
 	center.add_child(panel)
+
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
 	panel.add_child(vb)
 
-	var h := Label.new()
-	h.text = "%s — MILE %d PAUSED" % [route_code, current_mile]
+	var h := UITheme.style_label(Label.new(), 22, UITheme.TXT_PRIMARY, "title")
+	h.text = "%s  —  MILE %d PAUSED" % [route_code, current_mile]
 	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	h.add_theme_color_override("font_color", Color("#d9483b"))
-	h.add_theme_font_size_override("font_size", 26)
 	vb.add_child(h)
 
-	var resume_btn: Button = _make_btn("RESUME CALIFORNIA HIGHWAY [ESC]", Color("#52e068"))
+	var resume_btn: Button = _make_btn("RESUME HIGHWAY  [ESC]", true)
 	resume_btn.pressed.connect(_resume_from_pause)
 	vb.add_child(resume_btn)
+	resume_btn.call_deferred("grab_focus")
 
-	var audio_row := HBoxContainer.new()
-	audio_row.add_theme_constant_override("separation", 10)
-	vb.add_child(audio_row)
-
-	var p_music_btn: Button = _make_btn("MUSIC OFF" if MusicEngine.music_muted else "MUSIC ON", Color("#4cc9f0"))
-	p_music_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	p_music_btn.pressed.connect(func() -> void:
-		var is_muted: bool = MusicEngine.toggle_music()
-		p_music_btn.text = "MUSIC OFF" if is_muted else "MUSIC ON"
+	var sound_btn: Button = _make_btn("SOUND: OFF" if MusicEngine.music_muted else "SOUND: ON", false)
+	sound_btn.pressed.connect(func() -> void:
+		var mute_now: bool = not MusicEngine.music_muted
+		MusicEngine.music_muted = mute_now
+		AudioSynth.muted = mute_now
+		sound_btn.text = "SOUND: OFF" if mute_now else "SOUND: ON"
 	)
-	audio_row.add_child(p_music_btn)
+	vb.add_child(sound_btn)
 
-	var p_sfx_btn: Button = _make_btn("SFX OFF" if AudioSynth.muted else "SFX ON", Color("#ffd23f"))
-	p_sfx_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	p_sfx_btn.pressed.connect(func() -> void:
-		AudioSynth.muted = not AudioSynth.muted
-		p_sfx_btn.text = "SFX OFF" if AudioSynth.muted else "SFX ON"
-	)
-	audio_row.add_child(p_sfx_btn)
-
-	var exit_btn: Button = _make_btn("PULL OVER TO LAST PIT STOP", Color("#ffd23f"))
+	var exit_btn: Button = _make_btn("RETURN TO LAST PIT STOP", false)
 	exit_btn.pressed.connect(func() -> void:
 		mode = "TRANSITIONING"
 		_overlay_root.visible = false
@@ -3988,46 +3964,45 @@ func _trigger_end_screen(won: bool) -> void:
 		GameState.total_miles_driven = 615
 		AudioSynth.play_victory_fanfare()
 
+	var backdrop := ColorRect.new()
+	backdrop.color = UITheme.BACKDROP
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay_root.add_child(backdrop)
+
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay_root.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(720, 0)
-	panel.add_theme_stylebox_override("panel", _make_style(Color("#f6eed8"), INK, 5, 16))
+	panel.custom_minimum_size = Vector2(700, 0)
+	panel.add_theme_stylebox_override("panel", _make_style(UITheme.BG_SHELL, UITheme.BORDER_GOLD if won else UITheme.BORDER_SUBTLE, 2, 14))
 	center.add_child(panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 14)
 	panel.add_child(vb)
 
-	var tag := Label.new()
-	tag.text = "GOLIATH MK-IV DEFEATED • LA -> MORRO BAY -> BIG SUR -> GOLDEN GATE -> REDWOODS!" if won else "0 IMAGINATION HEARTS — DAYDREAM BUSTED AT MILE %d!" % current_mile
+	var tag := UITheme.style_label(Label.new(), 14, UITheme.ACCENT_SAGE if won else UITheme.ACCENT_RUST, "bold")
+	tag.text = "GOLIATH MK-IV DEFEATED  •  615 MILES COMPLETE" if won else "0 HEARTS REMAINING  •  MILE %d" % current_mile
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tag.add_theme_color_override("font_color", Color("#2a9d5c") if won else Color("#e63946"))
-	tag.add_theme_font_size_override("font_size", 15)
 	vb.add_child(tag)
 
-	var title := Label.new()
-	title.text = "WELCOME TO REDWOOD NATIONAL PARK — 615-MILE CALIFORNIA ROAD TRIP COMPLETE!" if won else "BACKSEAT HIGHWAY WIPEOUT!"
+	var title := UITheme.style_label(Label.new(), 24, UITheme.TXT_PRIMARY, "title")
+	title.text = "WELCOME TO REDWOOD NATIONAL PARK!" if won else "HIGHWAY WIPEOUT"
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", INK)
-	title.add_theme_font_size_override("font_size", 24 if won else 30)
 	vb.add_child(title)
 
 	var wep1_name: String = str(GameState.crafted_weapon.get("name", "Dual Finger Guns")) if not GameState.crafted_weapon.is_empty() else "Dual Finger Guns Lv %d" % GameState.finger_level
 	var wep2_str: String = (" + " + str(GameState.secondary_weapon.get("name", ""))) if not GameState.secondary_weapon.is_empty() else ""
 
-	var stats := Label.new()
+	var stats := UITheme.style_label(Label.new(), 14, UITheme.TXT_SECONDARY, "body")
 	stats.text = (
-		"MILES DRIVEN: %d / 615 MI   |   RIVALS WRECKED: %d   |   SIDESWIPE CRASHES: %d\n" % [GameState.total_miles_driven, maxi(GameState.run_kills, total_kills), total_sideswipes]
-		+ "COUNTER-REFLECTS: %d   |    DODGES / PERFECT DUCKS: %d   |   STASH: %d 🔧 & $%d\n" % [total_reflects, total_dodges, GameState.scrap, GameState.cash]
-		+ "2x4 ARSENAL: %s%s" % [wep1_name, wep2_str]
+		"Miles Driven: %d / 615   •   Rivals Wrecked: %d   •   Sideswipe Crashes: %d\n" % [GameState.total_miles_driven, maxi(GameState.run_kills, total_kills), total_sideswipes]
+		+ "Counter-Reflects: %d   •   Dodges & Perfect Ducks: %d   •   Stash: %d Scrap & $%d Cash\n" % [total_reflects, total_dodges, GameState.scrap, GameState.cash]
+		+ "Arsenal: %s%s" % [wep1_name, wep2_str]
 	)
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	stats.add_theme_color_override("font_color", Color("#4a3726"))
-	stats.add_theme_font_size_override("font_size", 15)
 	vb.add_child(stats)
 
 	if won:
@@ -4035,7 +4010,7 @@ func _trigger_end_screen(won: bool) -> void:
 		btn_row.add_theme_constant_override("separation", 12)
 		vb.add_child(btn_row)
 
-		var outpost_btn: Button = _make_btn("EXPLORE REDWOOD OUTPOST!", Color("#ffd23f"))
+		var outpost_btn: Button = _make_btn("EXPLORE REDWOOD OUTPOST  ▶", true)
 		outpost_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		outpost_btn.pressed.connect(func() -> void:
 			mode = "TRANSITIONING"
@@ -4048,8 +4023,9 @@ func _trigger_end_screen(won: bool) -> void:
 				SceneManager.goto_room("diner_lot", "default")
 		)
 		btn_row.add_child(outpost_btn)
+		outpost_btn.call_deferred("grab_focus")
 
-		var replay_btn: Button = _make_btn("PLAY NEW ROAD TRIP!", Color("#52e068"))
+		var replay_btn: Button = _make_btn("NEW ROAD TRIP", false)
 		replay_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		replay_btn.pressed.connect(func() -> void:
 			mode = "TRANSITIONING"
@@ -4059,15 +4035,16 @@ func _trigger_end_screen(won: bool) -> void:
 		)
 		btn_row.add_child(replay_btn)
 	else:
-		var retry_btn: Button = _make_btn("RETRY %s ▶" % route_code, Color("#52e068"))
+		var retry_btn: Button = _make_btn("RETRY %s  ▶" % route_code, true)
 		retry_btn.pressed.connect(func() -> void:
 			GameState.hearts = GameState.max_hearts
 			GameState.stats_changed.emit()
 			_start_leg(leg_index)
 		)
 		vb.add_child(retry_btn)
+		retry_btn.call_deferred("grab_focus")
 
-		var stop_btn: Button = _make_btn("RETURN TO PIT STOP TO FORGE & SHOP", Color("#ffd23f"))
+		var stop_btn: Button = _make_btn("RETURN TO PIT STOP (ARMORY & SHOP)", false)
 		stop_btn.pressed.connect(func() -> void:
 			mode = "TRANSITIONING"
 			_overlay_root.visible = false

@@ -49,7 +49,7 @@ var rummage_timer: float = 0.0
 var _pivot: Node3D
 var _quad: MeshInstance3D
 var _mat: ShaderMaterial
-var _glint_particles: GPUParticles3D
+var _glint_particles: CPUParticles3D
 var _sabotaged_visual: bool = false
 
 func _ready() -> void:
@@ -145,30 +145,29 @@ func _get_highlight_color() -> Color:
 		_: return Color("#ffd23f")
 
 func _build_subtle_glint() -> void:
-	_glint_particles = GPUParticles3D.new()
+	_glint_particles = CPUParticles3D.new()
 	_glint_particles.position = Vector3(0.0, 0.72, 0.12)
 	_glint_particles.amount = 4
 	_glint_particles.lifetime = 1.35
-	var pmat := ParticleProcessMaterial.new()
-	pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	pmat.emission_sphere_radius = 0.24
-	pmat.direction = Vector3(0.0, 1.0, 0.0)
-	pmat.spread = 35.0
-	pmat.initial_velocity_min = 0.12
-	pmat.initial_velocity_max = 0.28
-	pmat.gravity = Vector3(0.0, 0.08, 0.0)
-	pmat.scale_min = 0.05
-	pmat.scale_max = 0.09
-	_glint_particles.process_material = pmat
+	_glint_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_glint_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_glint_particles.emission_sphere_radius = 0.24
+	_glint_particles.direction = Vector3(0.0, 1.0, 0.0)
+	_glint_particles.spread = 35.0
+	_glint_particles.initial_velocity_min = 0.12
+	_glint_particles.initial_velocity_max = 0.28
+	_glint_particles.gravity = Vector3(0.0, 0.08, 0.0)
+	_glint_particles.scale_amount_min = 0.6
+	_glint_particles.scale_amount_max = 1.0
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.09, 0.09)
+	qm.size = Vector2(0.08, 0.08)
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	sm.albedo_color = _get_highlight_color()
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	qm.material = sm
-	_glint_particles.draw_pass_1 = qm
+	_glint_particles.mesh = qm
 	add_child(_glint_particles)
 	_update_glint_state()
 
@@ -194,9 +193,9 @@ func set_highlighted(h: bool) -> void:
 		_mat.set_shader_parameter("highlight", 1.0 if highlighted else 0.0)
 
 func get_ui_world_anchor() -> Vector3:
-	var h_off: float = (world_height_3d + 0.18) if _quad != null else 1.15
+	var h_off: float = (world_height_3d + 0.22) if _quad != null else 1.88
 	if prop_kind == "wagon":
-		return global_position + Vector3(-0.35, world_height_3d * 0.68, 0.25)
+		return global_position + Vector3(-0.35, world_height_3d * 0.76, 0.25)
 	return global_position + Vector3(0.0, h_off, 0.0)
 
 func _play_3d_punch(flash_col: Color = Color.WHITE) -> void:

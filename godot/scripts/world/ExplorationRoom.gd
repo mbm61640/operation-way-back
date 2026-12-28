@@ -480,31 +480,27 @@ func _process(delta: float) -> void:
 class _DioramaWorldUICanvas extends Control:
 	var room_ref: ExplorationRoom = null
 
-	func _draw_pill(center: Vector2, txt: String, bg: Color, fg: Color, fsize: int = 12) -> void:
-		var font: Font = ThemeDB.fallback_font
+	func _draw_pill(center: Vector2, txt: String, bg: Color, fg: Color, fsize: int = 12, border_col: Color = UITheme.BORDER_SUBTLE) -> void:
+		var font: Font = UITheme.font_bold()
 		var tsz: Vector2 = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
-		var w: float = tsz.x + 18.0
-		var h: float = tsz.y + 10.0
+		var w: float = tsz.x + 20.0
+		var h: float = tsz.y + 11.0
 		var vw: float = maxf(1280.0, size.x)
 		var rx: float = clampf(center.x - w * 0.5, 14.0, maxf(14.0, vw - w - 14.0))
-		var ry: float = clampf(center.y - h * 0.5, 76.0, 680.0 - h)
+		var ry: float = clampf(center.y - h * 0.5, 72.0, 680.0 - h)
 		var r := Rect2(rx, ry, w, h)
-		var sh := StyleBoxFlat.new()
-		sh.bg_color = Color(0.05, 0.03, 0.02, 0.42)
-		sh.set_corner_radius_all(6)
+		var sh := UITheme.make_box(Color(0.03, 0.02, 0.02, 0.45), Color.TRANSPARENT, 0, 7, 0, 0)
 		draw_style_box(sh, Rect2(r.position + Vector2(2.0, 3.0), r.size))
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = bg
-		sb.border_color = Color("#16110d")
-		sb.set_border_width_all(2)
-		sb.set_corner_radius_all(6)
+		var sb := UITheme.make_box(bg, border_col, 2, 7, 0, 0)
 		draw_style_box(sb, r)
-		draw_string(font, Vector2(r.position.x + 9.0, r.position.y + h * 0.5 + tsz.y * 0.32), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, fg)
+		var ty: float = r.position.y + (h + font.get_ascent(fsize) - font.get_descent(fsize)) * 0.5
+		draw_string(font, Vector2(r.position.x + 10.0, ty), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, fg)
 
 	func _draw() -> void:
 		if room_ref == null or room_ref.cam3d == null or GameState.modal_open:
 			return
 		var cam: Camera3D = room_ref.cam3d
+		var dark_bg := Color(0.11, 0.09, 0.075, 0.92)
 
 		# 1. NPC Nametags, Speech Bubbles & Highlight Prompts
 		for node in room_ref.get_tree().get_nodes_in_group("diorama_npcs"):
@@ -518,21 +514,19 @@ class _DioramaWorldUICanvas extends Control:
 			spt.x = clampf(spt.x, 90.0, 1190.0)
 			spt.y = clampf(spt.y, 82.0, 660.0)
 
-			var tag_bg: Color = Color("#ffd23f") if npc.highlighted else (Color("#2ec4b6") if npc.vendor_id != "" else Color("#fff8e4"))
-			var tag_txt: String = ("★ %s ★" % npc.display_name) if npc.vendor_id != "" else npc.display_name
-			_draw_pill(spt, tag_txt, tag_bg, Color("#16110d"), 11)
-
 			if npc.highlighted:
-				var prompt: String = "[E] SHOP %s" % npc.display_name if npc.vendor_id != "" else "[E] TALK TO %s" % npc.display_name
-				_draw_pill(spt + Vector2(0.0, -26.0), prompt, Color("#ffd23f"), Color("#16110d"), 12)
+				var prompt: String = "[E] SHOP — %s" % npc.display_name if npc.vendor_id != "" else "[E] TALK — %s" % npc.display_name
+				_draw_pill(spt, prompt, UITheme.ACCENT_GOLD, UITheme.TXT_DARK_INK, 13, UITheme.BORDER_DARK)
+			else:
+				var br: Color = UITheme.BORDER_GOLD if npc.vendor_id != "" else UITheme.BORDER_SUBTLE
+				_draw_pill(spt, npc.display_name, dark_bg, UITheme.TXT_PRIMARY, 12, br)
 
 			if npc.speech_text != "":
-				var by: float = -54.0 if npc.highlighted else -30.0
-				var bg: Color = Color("#ff595e") if npc.speech_urgent == 3 else (Color("#fff0a6") if npc.speech_urgent == 2 else Color("#fffdf5"))
-				var fg: Color = Color.WHITE if npc.speech_urgent == 3 else Color("#16110d")
-				_draw_pill(spt + Vector2(0.0, by), npc.speech_text, bg, fg, 12)
+				var by: float = -34.0
+				var br_s: Color = UITheme.ACCENT_RUST if npc.speech_urgent == 3 else UITheme.BORDER_SUBTLE
+				_draw_pill(spt + Vector2(0.0, by), npc.speech_text, dark_bg, UITheme.TXT_PRIMARY, 12, br_s)
 
-		# 2. Highlighted Interactive 3D Prop Action Tag & Rummage Pop-Words (NO idle clutter!)
+		# 2. Highlighted Interactive 3D Prop Action Tag & Rummage Pop-Words
 		for node in room_ref.get_tree().get_nodes_in_group("diorama_props"):
 			var prop := node as InteractiveProp
 			if prop == null:
@@ -553,16 +547,15 @@ class _DioramaWorldUICanvas extends Control:
 
 			if show_rummage:
 				var lift: float = (1.0 - prop.rummage_timer) * 26.0
-				_draw_pill(spt + Vector2(0.0, -lift), prop.rummage_word, Color("#52e068"), Color("#16110d"), 13)
+				_draw_pill(spt + Vector2(0.0, -lift), prop.rummage_word, dark_bg, UITheme.ACCENT_SAGE, 13, UITheme.ACCENT_SAGE)
 			elif show_tag:
-				var col: Color = prop._get_highlight_color()
-				_draw_pill(spt, "[E] " + prop.label_text, col, Color("#16110d"), 12)
+				_draw_pill(spt, "[E] " + prop.label_text, UITheme.ACCENT_GOLD, UITheme.TXT_DARK_INK, 13, UITheme.BORDER_DARK)
 			elif show_sabotage_badge:
-				var bob: float = sin(room_ref.room_time * 4.2) * 4.0
-				_draw_pill(spt + Vector2(0.0, bob), "⚠ RIVAL CAR!", Color("#ff477e"), Color.WHITE, 11)
+				var bob: float = sin(room_ref.room_time * 3.6) * 3.0
+				_draw_pill(spt + Vector2(0.0, bob), "RIVAL CAR", dark_bg, UITheme.ACCENT_RUST, 11, UITheme.ACCENT_RUST)
 			elif show_wagon_badge:
-				var bob2: float = sin(room_ref.room_time * 3.4) * 3.5
-				_draw_pill(spt + Vector2(0.0, bob2), "🚗 WAY-BACK!", Color("#ffd23f"), Color("#16110d"), 11)
+				var bob2: float = sin(room_ref.room_time * 3.0) * 2.5
+				_draw_pill(spt + Vector2(0.0, bob2), "WAY-BACK WAGON", dark_bg, UITheme.ACCENT_GOLD, 11, UITheme.BORDER_GOLD)
 
 func _build_world_ui_overlay() -> void:
 	_world_ui_layer = CanvasLayer.new()

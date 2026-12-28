@@ -14,7 +14,7 @@ const FRICTION: float = 30.0
 const INTERACT_RADIUS_3D: float = 1.48
 
 var rig: KidRig
-var dust_particles: GPUParticles3D
+var dust_particles: CPUParticles3D
 var floor_surface: String = "wood"
 var light_tint: Color = Color.WHITE
 var _last_step_half_cycle: int = -999999
@@ -40,26 +40,25 @@ func _ready() -> void:
 	col.position = Vector3(0.0, 0.60, 0.0)
 	add_child(col)
 
-	# 3D Footstep Dust Puffs
-	dust_particles = GPUParticles3D.new()
+	# 3D Footstep Dust Puffs (CPUParticles3D for zero shader-compile hitching on Desktop & Web!)
+	dust_particles = CPUParticles3D.new()
 	dust_particles.position = Vector3(0.0, 0.06, 0.0)
 	dust_particles.emitting = false
 	dust_particles.one_shot = true
 	dust_particles.explosiveness = 0.88
-	dust_particles.amount = 8
-	dust_particles.lifetime = 0.28
-	var pmat := ParticleProcessMaterial.new()
-	pmat.direction = Vector3(0.0, 1.0, 0.0)
-	pmat.spread = 65.0
-	pmat.initial_velocity_min = 0.45
-	pmat.initial_velocity_max = 1.15
-	pmat.gravity = Vector3(0.0, -2.2, 0.0)
-	pmat.scale_min = 0.07
-	pmat.scale_max = 0.14
-	pmat.color = Color(0.95, 0.90, 0.78, 0.72)
-	dust_particles.process_material = pmat
+	dust_particles.amount = 6
+	dust_particles.lifetime = 0.26
+	dust_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dust_particles.direction = Vector3(0.0, 1.0, 0.0)
+	dust_particles.spread = 65.0
+	dust_particles.initial_velocity_min = 0.45
+	dust_particles.initial_velocity_max = 1.15
+	dust_particles.gravity = Vector3(0.0, -2.2, 0.0)
+	dust_particles.scale_amount_min = 0.55
+	dust_particles.scale_amount_max = 1.05
+	dust_particles.color = Color(0.95, 0.90, 0.78, 0.72)
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.14, 0.14)
+	qm.size = Vector2(0.12, 0.12)
 	var smat := StandardMaterial3D.new()
 	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	smat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
@@ -67,7 +66,7 @@ func _ready() -> void:
 	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	smat.albedo_color = Color(0.96, 0.91, 0.80, 0.68)
 	qm.material = smat
-	dust_particles.draw_pass_1 = qm
+	dust_particles.mesh = qm
 	add_child(dust_particles)
 
 	rig = KidRig.new()
